@@ -30,6 +30,19 @@
 
 #include "shader_gles3.h"
 
+#ifdef VITA_ENABLED
+#include <stdio.h>
+static void vita_trace_shader(const char *p_stage, const char *p_name, const char *p_source, const char *p_path) {
+	fprintf(stderr, "[vita-shader] %s %s begin\n", p_name, p_stage);
+	fflush(stderr);
+	FILE *file = fopen(p_path, "w");
+	if (file) {
+		fputs(p_source, file);
+		fclose(file);
+	}
+}
+#endif
+
 #ifdef GLES3_ENABLED
 
 #include "core/io/compression.h"
@@ -40,6 +53,16 @@
 
 #ifndef WEB_ENABLED
 #include "core/io/file_access.h"
+#endif
+
+#ifdef VITA_ENABLED
+// PS Vita: the only GL backend is VitaGL, whose shader front-end targets the
+// GLSL ES 1.00 dialect (attribute/varying/gl_FragColor/texture2D) and hands the
+// body to SceShaccCg (Cg). Godot emits GLSL ES 3.00, which crashes VitaGL's Cg
+// linker (proven on hardware — platform/vita/tools/es3_probe). The good news:
+// integer/bitwise math DOES survive VitaGL->Cg (platform/vita/tools/dialect_probe),
+// so the down-emit is purely SYNTACTIC — see _vita_downemit() below.
+// (No RegEx dependency: this tree may not ship the regex module — plain String ops.)
 #endif
 
 static String _mkid(const String &p_id) {
@@ -165,6 +188,480 @@ RID ShaderGLES3::version_create() {
 	return version_owner.make_rid(version);
 }
 
+#ifdef VITA_ENABLED
+// Rewrite one assembled GLSL ES 3.00 stage into the GLSL ES 1.00 dialect that
+// VitaGL's Cg front-end accepts. This is INITIAL and UNVERIFIED end-to-end (the
+// Vita platform port must compile first — Phase 1); the individual transforms
+// are each validated by the probes under platform/vita/tools/. Integer/bitwise
+// math is deliberately left untouched (it passes through to Cg).
+//
+// Handled here:
+//   * #version / ES3-only precision-qualified sampler lines -> removed
+//   * keyword down-emit via a token-safe #define preamble (the Cg preprocessor
+//     is token-based, so `in`->attribute won't corrupt `int`/`uv_in`/etc.)
+//   * `layout(...)` qualifiers -> stripped
+//   * single fragment output `out vec4 NAME;` -> `#define NAME gl_FragColor`
+//   * `uniform BLK { ... } [inst];` (std140 UBO block) -> flattened to plain
+//     uniforms (the in-shader UBO block is exactly what crashes VitaGL's linker;
+//     the API-side glBindBufferBase still works, but cannot feed the flattened
+//     uniforms. CanvasData is uploaded explicitly via canvas_uniforms_vita.h;
+//     other flattened blocks still need their own transport.)
+//
+// KNOWN TODO (need on-device iteration once Phase 1 builds):
+//   * ES3 builtins with no Cg equivalent: unpackHalf2x16 / unpackUnorm4x8 /
+//     floatBitsToUint ... -> inject polyfills.
+//   * integer VERTEX ATTRIBUTES (uvec4 attrib_*): VitaGL lacks
+//     glVertexAttribIPointer, so these must be uploaded as float attribs and
+//     reinterpreted; that is a vertex-format change on the rasterizer side, not
+//     a shader-text change.
+//   * `flat` qualifier on varyings is left as-is (Cg tolerates it on some
+//     profiles); revisit if it errors.
+// Replace the first standalone occurrence of `p_tok` in `p_line` with `p_repl`
+// (token boundaries respected, so `in` won't match inside `int`/`vin`/etc.).
+static String _vita_replace_qualifier(const String &p_line, const char *p_tok, const char *p_repl) {
+	String tok = p_tok;
+	int pos = 0;
+	while ((pos = p_line.find(tok, pos)) != -1) {
+		bool lb = (pos == 0);
+		if (!lb) {
+			char32_t pv = p_line[pos - 1];
+			lb = !((pv == '_') || (pv >= 'a' && pv <= 'z') || (pv >= 'A' && pv <= 'Z') || (pv >= '0' && pv <= '9'));
+		}
+		int endp = pos + tok.length();
+		bool rb = (endp >= p_line.length());
+		if (!rb) {
+			char32_t nx = p_line[endp];
+			rb = !((nx == '_') || (nx >= 'a' && nx <= 'z') || (nx >= 'A' && nx <= 'Z') || (nx >= '0' && nx <= '9'));
+		}
+		if (lb && rb) {
+			return p_line.substr(0, pos) + String(p_repl) + p_line.substr(endp);
+		}
+		pos = endp;
+	}
+	return p_line;
+}
+
+static String _vita_downemit(const String &p_code, bool p_fragment) {
+	String c = p_code;
+
+	// 0) Strip comments FIRST. Every later step is a textual rewrite; a token
+	//    like `*=`, `texture(`, or a sampler declaration living inside a `//`
+	//    or `/* */` comment would otherwise be mangled (e.g. tonemap.glsl
+	//    documents `color *= bias` in a comment). VitaGL strips comments too,
+	//    so removing them here changes nothing but our own parsing safety.
+	//    Newlines are preserved so the line-based steps below still work.
+	{
+		String out;
+		int n = c.length();
+		int i = 0;
+		int span_start = 0;
+		while (i < n) {
+			char32_t a = c[i];
+			char32_t b = (i + 1 < n) ? c[i + 1] : 0;
+			if (a == '/' && b == '/') {
+				out += c.substr(span_start, i - span_start);
+				while (i < n && c[i] != '\n') {
+					i++;
+				}
+				span_start = i; // keep the newline itself
+			} else if (a == '/' && b == '*') {
+				out += c.substr(span_start, i - span_start) + " ";
+				i += 2;
+				while (i < n && !(c[i] == '*' && (i + 1 < n) && c[i + 1] == '/')) {
+					i++;
+				}
+				i += 2;
+				span_start = i;
+			} else {
+				i++;
+			}
+		}
+		out += c.substr(span_start, n - span_start);
+		c = out;
+	}
+
+	// 1) Remove ES3-only lines that Cg rejects outright.
+	{
+		Vector<String> lines = c.split("\n");
+		String out;
+		for (int i = 0; i < lines.size(); i++) {
+			String t = lines[i].strip_edges();
+			if (t.begins_with("#version")) {
+				continue; // VitaGL strips this itself; drop to avoid confusion.
+			}
+			if (t.begins_with("precision") && t.find("sampler") != -1) {
+				continue; // `precision highp sampler2D;` is ES3-only.
+			}
+			out += lines[i] + "\n";
+		}
+		c = out;
+	}
+
+	// 2) Strip every `layout(...)` qualifier (locations, std140, ...) by
+	//    scanning for the balanced parenthesis group.
+	{
+		int pos = 0;
+		while ((pos = c.find("layout", pos)) != -1) {
+			// Token boundary: previous char must not be part of an identifier.
+			if (pos > 0) {
+				char32_t prev = c[pos - 1];
+				bool ident = (prev == '_') || (prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') || (prev >= '0' && prev <= '9');
+				if (ident) {
+					pos += 6;
+					continue;
+				}
+			}
+			int open = c.find("(", pos);
+			if (open == -1) {
+				break;
+			}
+			int depth = 0, close = -1;
+			for (int i = open; i < c.length(); i++) {
+				if (c[i] == '(') {
+					depth++;
+				} else if (c[i] == ')') {
+					if (--depth == 0) {
+						close = i;
+						break;
+					}
+				}
+			}
+			if (close == -1) {
+				break;
+			}
+			int end = close + 1;
+			while (end < c.length() && (c[end] == ' ' || c[end] == '\t')) {
+				end++;
+			}
+			c = c.substr(0, pos) + c.substr(end);
+		}
+	}
+
+	// 3) Flatten std140 UBO blocks: `uniform NAME { members } [inst];`
+	//    -> each member re-declared as a plain `uniform`. (The in-shader block
+	//    is what crashes VitaGL's linker; flattened uniforms link fine.)
+	{
+		int pos = 0;
+		while ((pos = c.find("uniform", pos)) != -1) {
+			int brace = c.find("{", pos);
+			int semi = c.find(";", pos);
+			if (brace == -1 || (semi != -1 && semi < brace)) {
+				pos += 7; // plain uniform declaration; skip.
+				continue;
+			}
+			int depth = 0, close = -1;
+			for (int i = brace; i < c.length(); i++) {
+				if (c[i] == '{') {
+					depth++;
+				} else if (c[i] == '}') {
+					if (--depth == 0) {
+						close = i;
+						break;
+					}
+				}
+			}
+			if (close == -1) {
+				break;
+			}
+			int semi2 = c.find(";", close);
+			if (semi2 == -1) {
+				break;
+			}
+			String body = c.substr(brace + 1, close - brace - 1);
+			String flat;
+			Vector<String> members = body.split(";");
+			for (int i = 0; i < members.size(); i++) {
+				String mem = members[i].strip_edges();
+				if (!mem.is_empty()) {
+					flat += "uniform " + mem + ";\n";
+				}
+			}
+			c = c.substr(0, pos) + flat + c.substr(semi2 + 1);
+			// Continue scanning from pos: flattened members read as plain
+			// uniforms (';' before any later '{'), so they are skipped.
+		}
+	}
+
+	// 4) Discover sampler types so texture()/textureLod() can be rewritten to
+	//    the type-specific Cg builtins VitaGL actually provides. VitaGL's GLSL
+	//    layer is GLES2-level: only sampler2D (texture2D/texture2DLod) and
+	//    samplerCube (textureCube) exist. sampler3D / sampler2DArray are absent
+	//    on the SGX hardware, so their samples are stubbed to vec4(0.0) — those
+	//    specializations are never bound while rendering a 2D scene.
+	Vector<String> samp_name;
+	Vector<int> samp_kind; // 0=2D, 1=Cube, 2=3D, 3=2DArray
+	{
+		Vector<String> lines = c.split("\n");
+		for (int i = 0; i < lines.size(); i++) {
+			String t = lines[i];
+			int cmt = t.find("//"); // sampler decls carry `// texunit:N` comments
+			if (cmt != -1) {
+				t = t.substr(0, cmt);
+			}
+			t = t.strip_edges();
+			if (!t.begins_with("uniform ") || t.find("sampler") == -1 || !t.ends_with(";")) {
+				continue;
+			}
+			int kind = -1;
+			if (t.find("samplerCube") != -1) {
+				kind = 1;
+			} else if (t.find("sampler2DArray") != -1) {
+				kind = 3;
+			} else if (t.find("sampler3D") != -1) {
+				kind = 2;
+			} else if (t.find("sampler2D") != -1 || t.find("samplerExternalOES") != -1) {
+				kind = 0;
+			}
+			if (kind < 0) {
+				continue;
+			}
+			String decl = t.substr(0, t.length() - 1); // drop ';'
+			Vector<String> toks = decl.split(" ", false);
+			if (toks.is_empty()) {
+				continue;
+			}
+			String nm = toks[toks.size() - 1];
+			int br = nm.find("[");
+			if (br != -1) {
+				nm = nm.substr(0, br); // strip array subscript
+			}
+			samp_name.push_back(nm);
+			samp_kind.push_back(kind);
+		}
+	}
+
+	// 5) Rewrite each texture()/textureLod() call according to its sampler's
+	//    type. Whole-call replacement for the unsupported 3D/array kinds.
+	{
+		int pos = 0;
+		while (true) {
+			int at = c.find("texture", pos);
+			if (at == -1) {
+				break;
+			}
+			if (at > 0) {
+				char32_t pv = c[at - 1];
+				bool ident = (pv == '_') || (pv >= 'a' && pv <= 'z') || (pv >= 'A' && pv <= 'Z') || (pv >= '0' && pv <= '9');
+				if (ident) {
+					pos = at + 7;
+					continue;
+				}
+			}
+			int after = at + 7; // just past "texture"
+			bool is_lod = (c.substr(after, 4) == "Lod(");
+			bool is_plain = (after < c.length() && c[after] == '(');
+			if (!is_lod && !is_plain) {
+				pos = after; // texture2D / textureCube / textureSize / ... leave as-is
+				continue;
+			}
+			int open = c.find("(", at);
+			int depth = 0, first_comma = -1, call_close = -1;
+			for (int i = open; i < c.length(); i++) {
+				char32_t ch = c[i];
+				if (ch == '(') {
+					depth++;
+				} else if (ch == ')') {
+					if (--depth == 0) {
+						call_close = i;
+						break;
+					}
+				} else if (ch == ',' && depth == 1 && first_comma == -1) {
+					first_comma = i;
+				}
+			}
+			if (call_close == -1) {
+				pos = after;
+				continue;
+			}
+			int name_end = (first_comma != -1) ? first_comma : call_close;
+			String arg0 = c.substr(open + 1, name_end - open - 1).strip_edges();
+			int kind = 0; // default: treat unknown sampler as 2D
+			for (int i = 0; i < samp_name.size(); i++) {
+				if (samp_name[i] == arg0) {
+					kind = samp_kind[i];
+					break;
+				}
+			}
+			String repl;
+			int rep_end;
+			if (kind == 2 || kind == 3) {
+				repl = "vec4(0.0)"; // sampler3D / sampler2DArray: unsupported
+				rep_end = call_close + 1; // replace the whole call expression
+			} else if (kind == 1) {
+				repl = "textureCube"; // (cube), (cube,dir), (cube,dir,bias) overloads exist
+				rep_end = is_lod ? after + 3 : after;
+			} else {
+				repl = is_lod ? "texture2DLod" : "texture2D";
+				rep_end = is_lod ? after + 3 : after;
+			}
+			c = c.substr(0, at) + repl + c.substr(rep_end);
+			pos = at + repl.length();
+		}
+	}
+
+	// 5b) Convert compound multiply-assign to vglMul(). VitaGL rewrites `a * b`
+	//     into vglMul() but explicitly skips `*=` (its own FIXME), and Cg's `*`
+	//     on matrices is component-wise, so `v *= mat` miscompiles. vglMul is
+	//     overloaded for every scalar/vector/matrix pairing, so rewriting every
+	//     `lhs *= rhs;` to `lhs = vglMul(lhs, rhs);` is type-agnostic and safe.
+	{
+		int pos = 0;
+		while (true) {
+			int star = c.find("*=", pos);
+			if (star == -1) {
+				break;
+			}
+			if (star > 0 && c[star - 1] == '/') { // `/*=` comment opener
+				pos = star + 2;
+				continue;
+			}
+			int ls = star - 1;
+			while (ls >= 0) {
+				char32_t ch = c[ls];
+				if (ch == ';' || ch == '{' || ch == '}' || ch == '\n') {
+					break;
+				}
+				ls--;
+			}
+			int lhs_start = ls + 1;
+			int semi = c.find(";", star + 2);
+			if (semi == -1) {
+				pos = star + 2;
+				continue;
+			}
+			String lhs = c.substr(lhs_start, star - lhs_start).strip_edges();
+			String rhs = c.substr(star + 2, semi - (star + 2)).strip_edges();
+			if (lhs.is_empty() || rhs.is_empty()) {
+				pos = star + 2;
+				continue;
+			}
+			String repl = lhs + " = vglMul(" + lhs + ", " + rhs + ")";
+			c = c.substr(0, lhs_start) + repl + c.substr(semi);
+			pos = lhs_start + repl.length();
+		}
+	}
+
+	// 6) Build the token-safe #define preamble (the Cg preprocessor is
+	//    token-based, so `in`->attribute won't touch `int`/`uv_in`/etc.).
+	String preamble;
+	if (p_fragment) {
+		// Turn the single color output `out vec4 NAME;` into gl_FragColor.
+		Vector<String> lines = c.split("\n");
+		String name;
+		for (int i = 0; i < lines.size(); i++) {
+			String t = lines[i].strip_edges();
+			if (t.begins_with("out ") && t.find("vec4") != -1 && t.ends_with(";")) {
+				String decl = t.substr(0, t.length() - 1); // drop ';'
+				Vector<String> toks = decl.split(" ", false);
+				if (toks.size() >= 1) {
+					name = toks[toks.size() - 1];
+				}
+				lines.remove_at(i);
+				break;
+			}
+		}
+		String out;
+		for (int i = 0; i < lines.size(); i++) {
+			out += lines[i] + "\n";
+		}
+		c = out;
+		if (!name.is_empty()) {
+			preamble += "#define " + name + " gl_FragColor\n";
+		}
+	}
+
+	// Convert file-scope varying declarations (`in`/`out` qualifiers) to the
+	// attribute/varying VitaGL recognizes. Crucially this does NOT touch
+	// `in`/`out`/`inout` on FUNCTION PARAMETERS (inside `(...)`, which Cg accepts
+	// natively) — a blanket `#define out varying` corrupted those (e.g. an
+	// `out vec3 tangent` param became a VitaGL `VOUT()` marker, wrecking the
+	// function signature). Heuristic: a varying decl sits at brace depth 0, has
+	// no `(`, and ends in `;`; function signatures always contain `(`.
+	{
+		const char *in_repl = p_fragment ? "varying" : "attribute";
+		Vector<String> lines = c.split("\n");
+		int depth = 0;
+		Vector<int> conditional_depths;
+		for (int i = 0; i < lines.size(); i++) {
+			String ln = lines[i];
+			String t = ln.strip_edges();
+			// Alternative preprocessor branches can each open the same loop.
+			// Counting both (e.g. s4ao_inc.glsl) leaves a false function depth
+			// and prevents the following fragment inputs becoming varyings.
+			if (t.begins_with("#if")) {
+				conditional_depths.push_back(depth);
+			} else if (t.begins_with("#else") || t.begins_with("#elif")) {
+				if (!conditional_depths.is_empty()) {
+					depth = conditional_depths[conditional_depths.size() - 1];
+				}
+			} else if (t.begins_with("#endif") && !conditional_depths.is_empty()) {
+				conditional_depths.resize(conditional_depths.size() - 1);
+			}
+			if (depth == 0 && t.ends_with(";") && t.find("(") == -1) {
+				ln = _vita_replace_qualifier(ln, "out", "varying");
+				ln = _vita_replace_qualifier(ln, "in", in_repl);
+			}
+			lines.write[i] = ln;
+			for (int k = 0; k < ln.length(); k++) {
+				char32_t ch = ln[k];
+				if (ch == '{') {
+					depth++;
+				} else if (ch == '}') {
+					depth--;
+				}
+			}
+		}
+		String out;
+		for (int i = 0; i < lines.size(); i++) {
+			out += lines[i] + "\n";
+		}
+		c = out;
+	}
+	// Map the sampler types the SGX lacks onto sampler2D so their (now stubbed)
+	// declarations still parse. Their sampling was already rewritten in step 5.
+	preamble += "#define sampler3D sampler2D\n";
+	preamble += "#define sampler2DArray sampler2D\n";
+
+	// VitaGL's header aliases .s/.t/.st swizzles via `#define s x`, etc. Godot
+	// uses .x/.y/.r/.g and declares locals named `s`/`t` (e.g. tonemap.glsl),
+	// which those aliases corrupt ("identifier already declared"). Godot never
+	// uses .s/.t swizzles, so drop the aliases (our preamble is emitted after
+	// VitaGL's header, so these #undefs win).
+	preamble += "#undef s\n#undef t\n#undef st\n#undef ts\n#undef ss\n#undef tt\n";
+
+	// ES3 integer / non-square matrix types VitaGL's Cg backend doesn't know.
+	// The canvas (2D) and scene shaders declare uint/uvec (instance data, flags)
+	// and mat3x4 (transforms). Map unsigned->signed (Cg has no uint on SGX) and
+	// non-square GLSL matrices onto their Cg floatCxR equivalents so they parse.
+	preamble += "#define uint int\n";
+	preamble += "#define uvec2 ivec2\n";
+	preamble += "#define uvec3 ivec3\n";
+	preamble += "#define uvec4 ivec4\n";
+	preamble += "#define mat3x4 float3x4\n";
+	preamble += "#define mat4x3 float4x3\n";
+	preamble += "#define mat2x4 float2x4\n";
+	preamble += "#define mat4x2 float4x2\n";
+	preamble += "#define mat2x3 float2x3\n";
+	preamble += "#define mat3x2 float3x2\n";
+
+	// ES3 bit-cast builtins: SceShaccCg has the signed variants but not the
+	// unsigned ones (it even suggests intBitsToFloat). uint==int here, so the
+	// bit patterns match. `flat` (no-interpolation qualifier) has no Cg spelling
+	// VitaGL understands, so drop it — integer varyings still compile.
+	// SceShaccCg only has intBitsToFloat (int->float bits, one direction).
+	// unpackHalf2x16 (what the canvas uses) needs int->float, so uintBitsToFloat
+	// maps onto it (uint==int). The float->bits direction only appears in the
+	// stdlib's pack* helpers, which the canvas never calls, so stub it to 0 so
+	// those (dead-for-2D) functions still parse.
+	preamble += "#define floatBitsToUint(x) (0)\n";
+	preamble += "#define floatBitsToInt(x) (0)\n";
+	preamble += "#define uintBitsToFloat intBitsToFloat\n";
+	preamble += "#define flat\n";
+
+	return preamble + c;
+}
+#endif // VITA_ENABLED
+
 void ShaderGLES3::_build_variant_code(StringBuilder &builder, uint32_t p_variant, const Version *p_version, StageType p_stage_type, uint64_t p_specialization) {
 	if (RasterizerUtilGLES3::is_gles_over_gl()) {
 		builder.append("#version 330\n");
@@ -172,6 +669,10 @@ void ShaderGLES3::_build_variant_code(StringBuilder &builder, uint32_t p_variant
 	} else {
 		builder.append("#version 300 es\n");
 	}
+
+#ifdef VITA_ENABLED
+	builder.append("#define VITA_ENABLED\n");
+#endif
 
 	if (GLES3::Config::get_singleton()->polyfill_half2float) {
 		builder.append("#define USE_HALF2FLOAT\n");
@@ -208,6 +709,23 @@ void ShaderGLES3::_build_variant_code(StringBuilder &builder, uint32_t p_variant
 
 	// Insert multiview extension loading, because it needs to appear before
 	// any non-preprocessor code (like the "precision highp..." lines below).
+#ifdef VITA_ENABLED
+	builder.append("#ifdef USE_MULTIVIEW\n");
+	builder.append("#if defined(GL_OVR_multiview2)\n");
+	builder.append("#extension GL_OVR_multiview2 : require\n");
+	builder.append("#elif defined(GL_OVR_multiview)\n");
+	builder.append("#extension GL_OVR_multiview : require\n");
+	builder.append("#endif\n");
+	if (p_stage_type == StageType::STAGE_TYPE_VERTEX) {
+		builder.append("layout(num_views=2) in;\n");
+	}
+	builder.append("#define ViewIndex gl_ViewID_OVR\n");
+	builder.append("#define MAX_VIEWS 2\n");
+	builder.append("#else\n");
+	builder.append("#define ViewIndex uint(0)\n");
+	builder.append("#define MAX_VIEWS 1\n");
+	builder.append("#endif\n");
+#else
 	builder.append("#ifdef USE_MULTIVIEW\n");
 	if (GLES3::Config::get_singleton()->multiview_supported) {
 		builder.append("#if defined(GL_OVR_multiview2)\n");
@@ -227,6 +745,7 @@ void ShaderGLES3::_build_variant_code(StringBuilder &builder, uint32_t p_variant
 	builder.append("#define ViewIndex uint(0)\n");
 	builder.append("#define MAX_VIEWS 1\n");
 	builder.append("#endif\n");
+#endif
 
 	// Default to highp precision unless specified otherwise.
 	builder.append("precision highp float;\n");
@@ -329,10 +848,16 @@ void ShaderGLES3::_compile_specialization(Version::Specialization &spec, uint32_
 
 		spec.vert_id = glCreateShader(GL_VERTEX_SHADER);
 		String builder_string = builder.as_string();
+#ifdef VITA_ENABLED
+		builder_string = _vita_downemit(builder_string, false);
+#endif
 		CharString cs = builder_string.utf8();
 		const char *cstr = cs.ptr();
 		GLint cstr_len = cs.length();
 		glShaderSource(spec.vert_id, 1, &cstr, &cstr_len);
+#ifdef VITA_ENABLED
+		vita_trace_shader("vertex", name.utf8().get_data(), cstr, "ux0:data/godot_shader_vertex.glsl");
+#endif
 		glCompileShader(spec.vert_id);
 
 		glGetShaderiv(spec.vert_id, GL_COMPILE_STATUS, &status);
@@ -377,10 +902,16 @@ void ShaderGLES3::_compile_specialization(Version::Specialization &spec, uint32_
 
 		spec.frag_id = glCreateShader(GL_FRAGMENT_SHADER);
 		String builder_string = builder.as_string();
+#ifdef VITA_ENABLED
+		builder_string = _vita_downemit(builder_string, true);
+#endif
 		CharString cs = builder_string.utf8();
 		const char *cstr = cs.ptr();
 		GLint cstr_len = cs.length();
 		glShaderSource(spec.frag_id, 1, &cstr, &cstr_len);
+#ifdef VITA_ENABLED
+		vita_trace_shader("fragment", name.utf8().get_data(), cstr, "ux0:data/godot_shader_fragment.glsl");
+#endif
 		glCompileShader(spec.frag_id);
 
 		glGetShaderiv(spec.frag_id, GL_COMPILE_STATUS, &status);
@@ -437,7 +968,15 @@ void ShaderGLES3::_compile_specialization(Version::Specialization &spec, uint32_
 		}
 	}
 
+#ifdef VITA_ENABLED
+	fprintf(stderr, "[vita-shader] %s link begin\n", name.utf8().get_data());
+	fflush(stderr);
+#endif
 	glLinkProgram(spec.id);
+#ifdef VITA_ENABLED
+	fprintf(stderr, "[vita-shader] %s link returned\n", name.utf8().get_data());
+	fflush(stderr);
+#endif
 
 	glGetProgramiv(spec.id, GL_LINK_STATUS, &status);
 	if (status == GL_FALSE) {
@@ -716,6 +1255,14 @@ void ShaderGLES3::_clear_version(Version *p_version) {
 void ShaderGLES3::_initialize_version(Version *p_version) {
 	ERR_FAIL_COND(p_version->variants.size() > 0);
 	bool use_cache = shader_cache_dir_valid && !(feedback_count > 0 && GLES3::Config::get_singleton()->disable_transform_feedback_shader_cache);
+#ifdef VITA_ENABLED
+	// VitaGL's program-binary (de)serialization derefs the per-stage shader
+	// objects; a stage that failed to compile (e.g. tonemap.glsl, which trips a
+	// VitaGL preprocessor bug) leaves those null, so serialize/unserialize crash
+	// in the cache path. Disable the binary cache entirely on Vita — a failed
+	// specialization then just no-ops (ERR_FAIL) instead of poisoning the cache.
+	use_cache = false;
+#endif
 	if (use_cache && _load_from_cache(p_version)) {
 		return;
 	}

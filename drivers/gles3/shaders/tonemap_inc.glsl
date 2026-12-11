@@ -26,6 +26,27 @@ vec3 srgb_to_linear(vec3 color) {
 
 #ifdef APPLY_TONEMAPPING
 
+#ifdef VITA_ENABLED
+
+// VitaGL's shader translator crashes on the full matrix-heavy tonemappers.
+#define TONEMAPPER_LINEAR 0
+#define TONEMAPPER_REINHARD 1
+#define TONEMAPPER_FILMIC 2
+#define TONEMAPPER_ACES 3
+#define TONEMAPPER_AGX 4
+
+vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
+	if (tonemapper == TONEMAPPER_LINEAR) {
+		return color;
+	}
+	color = max(vec3(0.0), color);
+	float white_squared = tonemapper_params.x;
+	vec3 white_squared_color = white_squared * color;
+	return (white_squared_color + color * color) / (white_squared_color + white_squared);
+}
+
+#else
+
 // Based on Reinhard's extended formula, see equation 4 in https://doi.org/cjbgrt
 vec3 tonemap_reinhard(vec3 color) {
 	float white_squared = tonemapper_params.x;
@@ -194,5 +215,7 @@ vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 		return tonemap_agx(color);
 	}
 }
+
+#endif // VITA_ENABLED
 
 #endif // APPLY_TONEMAPPING

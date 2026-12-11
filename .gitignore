@@ -396,3 +396,32 @@ $RECYCLE.BIN/
 *.msp
 *.lnk
 *.generated.props
+
+# --- godot4-vita: build artifacts (do not commit) ---
+/bin/
+*.o
+*.os
+*.obj
+*.a
+*.so
+*.velf
+*.self
+*.gen.h
+*.sconsign*.dblite
+.sconsign.dblite
+__pycache__/
+*.pyc
+platform/vita/tools/libvcp/build/
+platform/vita/tools/libvcp/**/*.o
+# keep the preview VPK but ignore stray build VPKs elsewhere
+platform/vita/loader/*.vpk
+platform/vita/loader/libgodot.so
+
+# godot4-vita: drop upstream Godot CI workflows (need 'workflow' token scope)
+.github/workflows/
+
+# Vita native probe / CMake intermediates (rebuildable)
+platform/vita/tools/**/build-*/
+platform/vita/tools/**/CMakeFiles/
+platform/vita/tests/**/.godot/
+platform/vita/demo_assets/**/frame_manifest.json.bak
