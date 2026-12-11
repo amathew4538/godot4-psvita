@@ -61,6 +61,21 @@
 #define IPV6_DROP_MEMBERSHIP IPV6_LEAVE_GROUP
 #endif
 
+#ifdef VITA_ENABLED
+// VitaSDK provides in6_addr / sockaddr_in6 but not IPv6 multicast bits nor the
+// in6addr_any global. Provide them so this compiles; IPv6 multicast is a no-op
+// on Vita (its network stack doesn't support it).
+#ifndef IPV6_ADD_MEMBERSHIP
+#define IPV6_ADD_MEMBERSHIP 20
+#define IPV6_DROP_MEMBERSHIP 21
+#endif
+struct ipv6_mreq {
+	struct in6_addr ipv6mr_multiaddr;
+	unsigned int ipv6mr_interface;
+};
+static const struct in6_addr in6addr_any = {};
+#endif
+
 size_t NetSocketUnix::_set_addr_storage(struct sockaddr_storage *p_addr, const IPAddress &p_ip, uint16_t p_port, IP::Type p_ip_type) {
 	memset(p_addr, 0, sizeof(struct sockaddr_storage));
 	if (p_ip_type == IP::TYPE_IPV6 || p_ip_type == IP::TYPE_ANY) { // IPv6 socket.

@@ -30,6 +30,12 @@
 
 #include "main.h"
 
+#include "core/os/vita_prof.h"
+#ifdef VITA_ENABLED
+#include <cstdio>
+uint64_t vita_prof_us[VITA_PROF_MAX] = {};
+#endif
+
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/core_globals.h"
@@ -5044,7 +5050,12 @@ bool Main::iteration() {
 #endif // PHYSICS_2D_DISABLED
 
 		GodotProfileZoneGrouped(_physics_zone, "physics_process");
-		if (OS::get_singleton()->get_main_loop()->physics_process(physics_step * time_scale)) {
+		bool physics_exit = false;
+		{
+			VITA_PROF(VITA_PROF_PHYSICS_SCRIPTS);
+			physics_exit = OS::get_singleton()->get_main_loop()->physics_process(physics_step * time_scale);
+		}
+		if (physics_exit) {
 #ifndef PHYSICS_3D_DISABLED
 			PhysicsServer3D::get_singleton()->end_sync();
 #endif // PHYSICS_3D_DISABLED
@@ -5071,6 +5082,9 @@ bool Main::iteration() {
 
 		navigation_process_ticks = MAX(navigation_process_ticks, OS::get_singleton()->get_ticks_usec() - navigation_begin); // keep the largest one for reference
 		navigation_process_max = MAX(OS::get_singleton()->get_ticks_usec() - navigation_begin, navigation_process_max);
+#ifdef VITA_ENABLED
+		vita_prof_us[VITA_PROF_NAVIGATION] += OS::get_singleton()->get_ticks_usec() - navigation_begin;
+#endif
 
 		message_queue->flush();
 #endif // !defined(NAVIGATION_2D_DISABLED) || !defined(NAVIGATION_3D_DISABLED)
@@ -5078,13 +5092,19 @@ bool Main::iteration() {
 #ifndef PHYSICS_3D_DISABLED
 		GodotProfileZoneGrouped(_profile_zone, "3D physics");
 		PhysicsServer3D::get_singleton()->end_sync();
-		PhysicsServer3D::get_singleton()->step(physics_step * time_scale);
+		{
+			VITA_PROF(VITA_PROF_PHYSICS_3D);
+			PhysicsServer3D::get_singleton()->step(physics_step * time_scale);
+		}
 #endif // PHYSICS_3D_DISABLED
 
 #ifndef PHYSICS_2D_DISABLED
 		GodotProfileZoneGrouped(_profile_zone, "2D physics");
 		PhysicsServer2D::get_singleton()->end_sync();
-		PhysicsServer2D::get_singleton()->step(physics_step * time_scale);
+		{
+			VITA_PROF(VITA_PROF_PHYSICS_2D);
+			PhysicsServer2D::get_singleton()->step(physics_step * time_scale);
+		}
 #endif // PHYSICS_2D_DISABLED
 
 		message_queue->flush();
@@ -5105,7 +5125,12 @@ bool Main::iteration() {
 	uint64_t process_begin = OS::get_singleton()->get_ticks_usec();
 
 	GodotProfileZoneGrouped(_profile_zone, "process");
-	if (OS::get_singleton()->get_main_loop()->process(process_step * time_scale)) {
+	bool process_exit = false;
+	{
+		VITA_PROF(VITA_PROF_PROCESS);
+		process_exit = OS::get_singleton()->get_main_loop()->process(process_step * time_scale);
+	}
+	if (process_exit) {
 		exit = true;
 	}
 	message_queue->flush();
@@ -5136,17 +5161,40 @@ bool Main::iteration() {
 		wants_present |= force_redraw_requested;
 		if ((!force_redraw_requested) && OS::get_singleton()->is_in_low_processor_usage_mode()) {
 			if (RenderingServer::get_singleton()->has_changed()) {
-				RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+				{
+					VITA_PROF(VITA_PROF_RENDER);
+					RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+				}
 				Engine::get_singleton()->increment_frames_drawn();
 			}
 		} else {
-			RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+			{
+				VITA_PROF(VITA_PROF_RENDER);
+				RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+			}
 			Engine::get_singleton()->increment_frames_drawn();
 			force_redraw_requested = false;
 		}
 	}
 
 	process_ticks = OS::get_singleton()->get_ticks_usec() - process_begin;
+#ifdef VITA_ENABLED
+	{
+		static unsigned vita_prof_frames = 0;
+		if (++vita_prof_frames == 300) {
+			static const char *names[VITA_PROF_MAX] = { "process", "physics_scripts", "navigation", "physics3d", "physics2d", "render", "animation", "skeleton", "audio3d" };
+			char line[512];
+			int length = snprintf(line, sizeof(line), "[vita-prof] avg_us_per_frame");
+			for (int i = 0; i < VITA_PROF_MAX; i++) {
+				length += snprintf(line + length, sizeof(line) - length, " %s=%u", names[i], unsigned(vita_prof_us[i] / vita_prof_frames));
+				vita_prof_us[i] = 0;
+			}
+			fprintf(stderr, "%s\n", line);
+			fflush(stderr);
+			vita_prof_frames = 0;
+		}
+	}
+#endif
 	process_max = MAX(process_ticks, process_max);
 	uint64_t frame_time = OS::get_singleton()->get_ticks_usec() - ticks;
 

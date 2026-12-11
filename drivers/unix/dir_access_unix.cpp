@@ -159,6 +159,14 @@ String DirAccessUnix::get_next() {
 
 	String fname = fix_unicode_name(entry->d_name);
 
+#ifdef VITA_ENABLED
+	// VitaSDK's struct dirent has no d_type field; always resolve via stat().
+	{
+		String f = current_dir.path_join(fname);
+		struct stat flags = {};
+		_cisdir = (stat(f.utf8().get_data(), &flags) == 0) && S_ISDIR(flags.st_mode);
+	}
+#else
 	// Look at d_type to determine if the entry is a directory, unless
 	// its type is unknown (the file system does not support it) or if
 	// the type is a link, in that case we want to resolve the link to
@@ -176,6 +184,7 @@ String DirAccessUnix::get_next() {
 	} else {
 		_cisdir = (entry->d_type == DT_DIR);
 	}
+#endif
 
 	_cishidden = is_hidden(fname);
 

@@ -36,6 +36,9 @@
 #include "core/os/os.h"
 #include "core/os/safe_binary_mutex.h"
 #include "core/os/thread_safe.h"
+#ifdef VITA_ENABLED
+#include <stdio.h>
+#endif
 
 WorkerThreadPool::Task *const WorkerThreadPool::ThreadData::YIELDING = (Task *)1;
 
@@ -54,10 +57,29 @@ WorkerThreadPool *WorkerThreadPool::singleton = nullptr;
 thread_local WorkerThreadPool::UnlockableLocks WorkerThreadPool::unlockable_locks[MAX_UNLOCKABLE_LOCKS];
 #endif
 
-void WorkerThreadPool::_process_task(Task *p_task) {
+void WorkerThreadPool::_process_task(Task *p_task, ThreadData *p_pool_worker) {
+#ifndef THREADS_ENABLED
+	(void)p_pool_worker;
+#endif
 #ifdef THREADS_ENABLED
-	int pool_thread_index = thread_ids[Thread::get_caller_id()];
-	ThreadData &curr_thread = threads[pool_thread_index];
+	int pool_thread_index = p_pool_worker ? int(p_pool_worker->index) : get_thread_index();
+	ThreadData temporary_caller;
+	ThreadData *caller = nullptr;
+	if (pool_thread_index >= 0 && pool_thread_index < int(threads.size())) {
+		caller = &threads[pool_thread_index];
+	} else {
+#ifdef VITA_ENABLED
+		static bool printed_inline_diagnostic = false;
+		if (!printed_inline_diagnostic) {
+			fprintf(stderr, "[vita-worker] zero-worker fallback; tasks running synchronously.\n");
+			printed_inline_diagnostic = true;
+		}
+#endif
+		pool_thread_index = -1;
+		temporary_caller.pool = this;
+		caller = &temporary_caller;
+	}
+	ThreadData &curr_thread = *caller;
 	Task *prev_task = nullptr; // In case this is recursively called.
 
 	bool safe_for_nodes_backup = is_current_thread_safe_for_nodes();
@@ -72,7 +94,9 @@ void WorkerThreadPool::_process_task(Task *p_task) {
 		// its pre-created threads can't have ScriptServer::thread_enter() called on them early.
 		// Therefore, we do it late at the first opportunity, so in case the task
 		// about to be run uses scripting, guarantees are held.
-		ScriptServer::thread_enter();
+		if (pool_thread_index >= 0) {
+			ScriptServer::thread_enter();
+		}
 
 		task_mutex.lock();
 		p_task->pool_thread_index = pool_thread_index;
@@ -217,7 +241,7 @@ void WorkerThreadPool::_thread_function(void *p_user) {
 		}
 
 		DEV_ASSERT(task_to_process);
-		thread_data->pool->_process_task(task_to_process);
+		thread_data->pool->_process_task(task_to_process, thread_data);
 	}
 }
 
@@ -244,7 +268,8 @@ void WorkerThreadPool::_post_tasks(Task **p_tasks, uint32_t p_count, bool p_high
 	uint32_t to_process = 0;
 	uint32_t to_promote = 0;
 
-	ThreadData *caller_pool_thread = thread_ids.has(Thread::get_caller_id()) ? &threads[thread_ids[Thread::get_caller_id()]] : nullptr;
+	int caller_index = get_thread_index();
+	ThreadData *caller_pool_thread = caller_index >= 0 ? &threads[caller_index] : nullptr;
 
 	for (uint32_t i = 0; i < p_count; i++) {
 		p_tasks[i]->low_priority = !p_high_priority;
@@ -418,7 +443,8 @@ Error WorkerThreadPool::wait_for_task_completion(TaskID p_task_id) {
 		return OK;
 	}
 
-	ThreadData *caller_pool_thread = thread_ids.has(Thread::get_caller_id()) ? &threads[thread_ids[Thread::get_caller_id()]] : nullptr;
+	int caller_index = get_thread_index();
+	ThreadData *caller_pool_thread = caller_index >= 0 ? &threads[caller_index] : nullptr;
 	if (caller_pool_thread && p_task_id <= caller_pool_thread->current_task->self) {
 		// Deadlock prevention:
 		// When a pool thread wants to wait for an older task, the following situations can happen:
@@ -565,7 +591,7 @@ void WorkerThreadPool::_wait_collaboratively(ThreadData *p_caller_pool_thread, T
 		}
 
 		if (task_to_process) {
-			_process_task(task_to_process);
+			_process_task(task_to_process, p_caller_pool_thread);
 		}
 	}
 }
@@ -759,7 +785,11 @@ void WorkerThreadPool::wait_for_group_task_completion(GroupID p_group) {
 
 int WorkerThreadPool::get_thread_index() const {
 	Thread::ID tid = Thread::get_caller_id();
-	return thread_ids.has(tid) ? thread_ids[tid] : -1;
+	if (!thread_ids.has(tid)) {
+		return -1;
+	}
+	int index = thread_ids[tid];
+	return (index >= 0 && index < int(threads.size())) ? index : -1;
 }
 
 WorkerThreadPool::TaskID WorkerThreadPool::get_caller_task_id() const {
@@ -815,7 +845,12 @@ void WorkerThreadPool::init(int p_thread_count, float p_low_priority_task_ratio)
 		p_thread_count = OS::get_singleton()->get_default_thread_pool_size();
 	}
 
-	max_low_priority_threads = CLAMP(p_thread_count * p_low_priority_task_ratio, 1, p_thread_count - 1);
+#ifdef VITA_ENABLED
+	fprintf(stderr, "[vita-worker] forcing zero background WorkerThreadPool threads (requested=%d)\n", p_thread_count);
+	fflush(stderr);
+	p_thread_count = 0;
+#endif
+	max_low_priority_threads = p_thread_count > 1 ? CLAMP(p_thread_count * p_low_priority_task_ratio, 1, p_thread_count - 1) : 0;
 
 	print_verbose(vformat("WorkerThreadPool: %d threads, %d max low-priority.", p_thread_count, max_low_priority_threads));
 
