@@ -4,6 +4,8 @@ extends RefCounted
 const ROOT = "res://vita_trophies"
 const CONFIG = ROOT + "/trophies.json"
 
+# TODO: ADD MISSING TRANSLATIONS IN THIS FILE
+
 static func defaults() -> Dictionary:
 	var communication_id := "GDOT40001_00"
 	var presets := ConfigFile.new()

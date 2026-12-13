@@ -1,0 +1,16 @@
+keys,en,pt
+Prepare settings for PS Vita,Prepare settings for PS Vita,Preparar configurações para PS Vita
+"Compatibility configuration: 960 x 544 and only two workers for Vita export.","Compatibility configuration: 960 x 544 and only two workers for Vita export.","Configura Compatibility, 960 x 544 e dois workers apenas para a exportação Vita."
+Unable to save Vita settings.,Unable to save Vita settings.,Não foi possível salvar as configurações Vita.
+Apply PS Vita standard,Apply PS Vita standard,Aplicar padrão PS Vita
+"Populate Release, Icon, Background, and Startup using the provided template and default images.","Populate Release, Icon, Background, and Startup using the provided template and default images.","Preenche Release, Icon, Background e Startup com o template e as imagens padrão incluídas."
+View templates and previews on PSDevWiki,View templates and previews on PSDevWiki,Ver modelos e prévias no PSDevWiki
+Show model previews,Show model previews,Mostrar prévias dos modelos
+"Select {style} — PSDevWiki reference","Select {style} — PSDevWiki reference","Selecionar {style} — referência PSDevWiki"
+"Default template not found: ","Default template not found: ","Template padrão não encontrado: "
+"PSVita: standard applied to Release, Icon, Background, and Startup.","PSVita: standard applied to Release, Icon, Background, and Startup.","PSVita: padrão aplicado a Release, Icon, Background e Startup."
+Failed to apply pattern — see output,Failed to apply pattern — see output,Falha ao aplicar padrão — veja a saída
+"Restores the defaults included in the editor. Empty fields automatically use these files.","Restores the defaults included in the editor. Empty fields automatically use these files.","Restaura os padrões incluídos no editor. Campos vazios usam esses arquivos automaticamente."
+PS Vita Trophies,PS Vita Trophies,Troféus PS Vita
+Set,Set,Conjunto
+Include trophies in the VPK,Include trophies in the VPK,Incluir troféus no VPK

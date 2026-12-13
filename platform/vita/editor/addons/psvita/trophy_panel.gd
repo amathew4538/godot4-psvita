@@ -25,22 +25,30 @@ var picker: FileDialog
 var picker_action := ""
 var network: HTTPRequest
 
+# TODO: ADD MISSING TRANSLATIONS IN THIS FILE
+
 func _ready() -> void:
 	custom_minimum_size = Vector2(700, 320)
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(tabs)
 	var config := VBoxContainer.new()
-	config.name = "Conjunto"
+
+	# Conjunto
+	config.name = _t("Set")
+
 	tabs.add_child(config)
 	enabled = CheckBox.new()
-	enabled.text = "Incluir troféus no VPK"
+
+	# Incluir troféus no VPK
+	enabled.text = _t("Include trophies in the VPK")
+
 	config.add_child(enabled)
 	comm_id = _field(config, "Communication ID", "GDOT40001_00")
 	title_edit = _field(config, "Título", "Meu jogo")
 	detail_edit = _field(config, "Descrição", "Troféus do projeto")
 	var set_icon := Button.new()
-	set_icon.text = "Escolher ícone do conjunto (320 × 176)"
+	set_icon.text = "Escolher ícone do conjunto (320 x 176)"
 	set_icon.pressed.connect(func(): _pick("set_icon"))
 	config.add_child(set_icon)
 	var note := Label.new()
@@ -329,3 +337,8 @@ func _download_icons() -> void:
 	busy = false
 	_refresh()
 	status.text = "%d ícones baixados; %d indisponíveis. Salve a configuração." % [downloaded, failed]
+
+static func _t(message: String) -> String:
+	var domain := TranslationServer.get_or_add_domain(&"addons/psvita")
+	var translated := String(domain.translate(StringName(message)))
+	return translated if not translated.is_empty() else message

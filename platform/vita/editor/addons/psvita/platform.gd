@@ -13,6 +13,8 @@ const ASSETS = {
 }
 var logo: Texture2D
 
+# TODO: ADD MISSING TRANSLATIONS IN THIS FILE
+
 func _get_name() -> String:
 	return "PS Vita"
 

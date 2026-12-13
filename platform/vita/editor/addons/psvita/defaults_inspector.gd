@@ -9,8 +9,11 @@ func _can_handle(object: Object) -> bool:
 
 func _parse_begin(object: Object) -> void:
 	var prepare := Button.new()
-	prepare.text = "Preparar configurações para PS Vita"
-	prepare.tooltip_text = "Configura Compatibility, 960 × 544 e dois workers apenas para a exportação Vita."
+	# Preparar configurações para PS Vita
+	prepare.text = _t("Prepare settings for PS Vita")
+	# Configura Compatibility, 960 x 544 e dois workers apenas para a exportação Vita.
+	prepare.tooltip_text = _t("Compatibility configuration: 960 x 544 and only two workers for Vita export.")
+
 	prepare.pressed.connect(func():
 		var settings := {
 			"rendering/renderer/rendering_method.Vita": "gl_compatibility",
@@ -22,21 +25,34 @@ func _parse_begin(object: Object) -> void:
 		for key in settings:
 			ProjectSettings.set_setting(key, settings[key])
 		if ProjectSettings.save() != OK:
-			push_error("Não foi possível salvar as configurações Vita.")
+			# Não foi possível salvar as configurações Vita.
+			push_error(_t("Unable to save Vita settings."))
 		object.notify_property_list_changed())
+
 	add_custom_control(prepare)
 	var button := Button.new()
-	button.text = "Aplicar padrão PS Vita"
-	button.tooltip_text = "Preenche Release, Icon, Background e Startup com o template e as imagens padrão incluídas."
+
+	# Aplicar padrão PS Vita
+	button.text = _t("Apply PS Vita standard")
+
+	# Preenche Release, Icon, Background e Startup com o template e as imagens padrão incluídas.
+	button.tooltip_text = _t("Populate Release, Icon, Background, and Startup using the provided template and default images.")
+
 	button.pressed.connect(_apply.bind(object, button))
 	add_custom_control(button)
 	var reference := LinkButton.new()
-	reference.text = "Ver modelos e prévias no PSDevWiki"
+
+	# Ver modelos e prévias no PSDevWiki
+	reference.text = _t("View templates and previews on PSDevWiki")
+
 	reference.uri = "https://www.psdevwiki.com/vita/Template.xml"
 	add_custom_control(reference)
 	var previews := VBoxContainer.new()
 	var toggle := Button.new()
-	toggle.text = "Mostrar prévias dos modelos"
+
+	# Mostrar prévias dos modelos
+	toggle.text = _t("Show model previews")
+
 	previews.add_child(toggle)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -50,7 +66,10 @@ func _parse_begin(object: Object) -> void:
 	for style in VitaPlatform.LIVEAREA_STYLES:
 		var choice := Button.new()
 		choice.text = style
-		choice.tooltip_text = "Selecionar " + style + " — referência PSDevWiki"
+
+		# Selecionar — referência PSDevWiki
+		choice.tooltip_text = _t("Select {style} — PSDevWiki reference").format({"style": style})
+
 		var image := Image.load_from_file("res://addons/psvita/previews/psdevwiki_frames_layout_%s.jpg" % style)
 		if image != null:
 			choice.icon = ImageTexture.create_from_image(image)
@@ -63,7 +82,10 @@ func _parse_begin(object: Object) -> void:
 static func apply_defaults(preset: EditorExportPreset) -> String:
 	# Select the bundled files; never extract over user-supplied defaults.
 	if not FileAccess.file_exists(VitaPlatform.TEMPLATE):
-		return "Template padrão não encontrado: " + VitaPlatform.TEMPLATE
+
+		# Template padrão não encontrado:
+		return _t("Default template not found: ") + VitaPlatform.TEMPLATE
+
 	for key in VitaPlatform.ASSETS:
 		var error := VitaPlatform.validate_asset(VitaPlatform.default_asset_path(key), VitaPlatform.ASSETS[key][1])
 		if not error.is_empty():
@@ -79,7 +101,18 @@ func _apply(preset: EditorExportPreset, button: Button) -> void:
 	var error := apply_defaults(preset)
 	if error.is_empty():
 		EditorInterface.get_resource_filesystem().scan()
-		print("PS Vita: padrão aplicado a Release, Icon, Background e Startup.")
+
+		# PSVita: padrão aplicado a Release, Icon, Background e Startup.
+		print(_t("PSVita: standard applied to Release, Icon, Background, and Startup."))
+
 	else:
-		button.text = "Falha ao aplicar padrão — veja a saída"
+
+		# Falha ao aplicar padrão — veja a saída
+		button.text = _t("Failed to apply pattern — see output")
+
 		push_error(error)
+
+static func _t(message: String) -> String:
+	var domain := TranslationServer.get_or_add_domain(&"addons/psvita")
+	var translated := String(domain.translate(StringName(message)))
+	return translated if not translated.is_empty() else message
