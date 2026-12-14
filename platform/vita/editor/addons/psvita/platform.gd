@@ -13,8 +13,6 @@ const ASSETS = {
 }
 var logo: Texture2D
 
-# TODO: ADD MISSING TRANSLATIONS IN THIS FILE
-
 func _get_name() -> String:
 	return "PS Vita"
 
@@ -69,13 +67,13 @@ static func validate_asset(path: String, size: Vector2i) -> String:
 	path = ResourceUID.ensure_path(path)
 	var data := FileAccess.get_file_as_bytes(path)
 	if path.get_extension().to_lower() != "png" or data.size() < 33 or data.slice(0, 8) != PackedByteArray([137, 80, 78, 71, 13, 10, 26, 10]):
-		return "Arquivo PNG inválido: " + path
+		return _t("Invalid PNG file: ") + path
 	# PNG-8 means indexed palette, not RGB/RGBA with 8 bits per channel.
 	if data.slice(12, 16).get_string_from_ascii() != "IHDR" or data[24] != 8 or data[25] != 3:
-		return "Use PNG indexado de 8 bits (PNG-8): " + path
+		return _t("Use 8-bit indexed PNG (PNG-8): ") + path
 	var img := Image.new()
 	if img.load_png_from_buffer(data) != OK or img.get_size() != size:
-		return "Dimensões PNG esperadas: %s — %s" % [size, path]
+		return _t("Expected PNG dimensions: %s — %s") % [size, path]
 	return ""
 
 func _asset_path(preset: EditorExportPreset, key: String) -> String:
@@ -94,32 +92,32 @@ func _configuration_error(preset: EditorExportPreset, _debug: bool) -> String:
 	if trophies.get("enabled", false):
 		var trophy_error := TrophyTools.validate(trophies)
 		if not trophy_error.is_empty():
-			return "Troféus: " + trophy_error
+			return _t("Trophies: ") + trophy_error
 	if preset.get("data/separate_folder") and not valid_data_folder(str(preset.get("data/folder_name"))):
-		return "Nome da pasta de dados: use 1 a 64 letras, números, hífen ou sublinhado; não use nomes reservados do Windows."
+		return _t("Data folder name: use 1 to 64 letters, numbers, hyphens, or underscores; do not use Windows reserved names.")
 	if str(preset.get("data/package_format")) not in ["PCK", "Game Data (arquivos soltos)"]:
-		return "Selecione PCK ou Game Data (arquivos soltos)."
+		return _t("Select PCK or Game Data (loose files).")
 	if str(preset.get("textures/gpu_format")) not in ["RGBA4444", "RGBA8888"]:
-		return "Selecione RGBA4444 ou RGBA8888 para as texturas da GPU."
+		return _t("Select RGBA4444 or RGBA8888 for GPU textures.")
 	if str(preset.get("performance/capunlocker")) not in ["disabled", "optional", "required"]:
-		return "Selecione um modo válido para o CapUnlocker."
+		return _t("Select a valid mode for CapUnlocker.")
 	if str(preset.get("livearea/style")) not in LIVEAREA_STYLES:
-		return "Selecione um modelo LiveArea válido."
+		return _t("Select a valid LiveArea template.")
 	var engine := Engine.get_version_info()
 	if engine.major != 4 or engine.minor != 8 or engine.status != "stable":
-		return "This template requires Godot 4.8-stable (matching resource format)."
+		return _t("This template requires Godot 4.8-stable (matching resource format).")
 	var regex := RegEx.new()
 	regex.compile("^[A-Z0-9]{9}$")
 	if regex.search(str(preset.get("application/title_id"))) == null:
-		return "Title ID must contain exactly 9 uppercase letters or digits."
+		return _t("Title ID must contain exactly 9 uppercase letters or digits.")
 	regex.compile("^[0-9]{2}\\.[0-9]{2}$")
 	if regex.search(str(preset.get("application/version"))) == null:
-		return "Version must use NN.NN, for example 01.00."
+		return _t("Version must use NN.NN, for example 01.00.")
 	var title: String = preset.get("application/title")
 	if title.is_empty() or title.to_utf8_buffer().has(0) or title.to_utf8_buffer().size() > 127:
-		return "Application title must contain 1 to 127 UTF-8 bytes."
+		return _t("Application title must contain 1 to 127 UTF-8 bytes.")
 	if not FileAccess.file_exists(_template_path(preset)):
-		return "Install the Vita runtime template or select Custom Template / Release."
+		return _t("Install the Vita runtime template or select Custom Template / Release.")
 	for key in ASSETS:
 		var asset_error := validate_asset(_asset_path(preset, key), ASSETS[key][1])
 		if not asset_error.is_empty():
@@ -144,35 +142,35 @@ func _has_valid_export_configuration(preset: EditorExportPreset, debug: bool) ->
 func _has_valid_project_configuration(preset: EditorExportPreset) -> bool:
 	var error := ""
 	if ProjectSettings.get_setting("application/run/main_scene", "") == "":
-		error = "Set a main scene before exporting."
+		error = _t("Set a main scene before exporting.")
 	elif preset.get_project_setting("rendering/renderer/rendering_method") != "gl_compatibility":
-		error = "Select the Compatibility renderer for this Vita runtime."
+		error = _t("Select the Compatibility renderer for this Vita runtime.")
 	elif preset.get_project_setting("display/window/size/viewport_width") != 960 or preset.get_project_setting("display/window/size/viewport_height") != 544:
-		error = "Set the viewport to 960 x 544 for the current Vita renderer."
+		error = _t("Set the viewport to 960 x 544 for the current Vita renderer.")
 	elif preset.get_project_setting("threading/worker_pool/max_threads") not in [1, 2]:
-		error = "Set Threading / Worker Pool / Max Threads to 2 for Vita."
+		error = _t("Set Threading / Worker Pool / Max Threads to 2 for Vita.")
 	elif preset.get_encrypt_pck() or preset.get_encrypt_directory():
-		error = "Encrypted resources are not supported by this Vita template."
+		error = _t("Encrypted resources are not supported by this Vita template.")
 	elif preset.get_script_export_mode() != 0:
-		error = "Select Script export mode: Text (development runtime compatibility)."
+		error = _t("Select Script export mode: Text (development runtime compatibility).")
 	set_config_error(error)
 	return error.is_empty()
 
 func _get_export_option_warning(_preset: EditorExportPreset, option: StringName) -> String:
 	if option == &"data/separate_folder":
-		return "Ativado: gera VPK + pasta de dados para ux0:data/. Desativado: inclui todos os dados no VPK."
+		return _t("Enabled: generates a VPK + a data folder for ux0:data/. Disabled: includes all data within the VPK.")
 	if option == &"data/package_format":
-		return "PCK é o padrão recomendado e carrega mais rápido. Game Data gera os recursos soltos para depuração e atualização manual."
+		return _t("PCK is the recommended standard and loads faster. Game Data generates loose assets for debugging and manual updating.")
 	if option == &"data/folder_name":
-		return "Copie esta pasta inteira para ux0:data/ no Vita. Use um nome exclusivo para cada jogo."
+		return _t("Copy this entire folder to ux0:data/ on the Vita. Use a unique name for each game.")
 	if option == &"textures/gpu_format" and _preset.get(option) == "RGBA4444":
-		return "16 bits por pixel na GPU; reduz precisão de cores e alpha. Cópias em RAM não mudam. Economia depende do alinhamento das alocações."
+		return _t("16 bits per pixel on the GPU; reduces color and alpha precision. Copies in RAM remain unchanged. Savings depend on the alignment of the allocations.")
 	if option == &"performance/capunlocker":
-		return "Opcional continua sem o plugin. Obrigatório interrompe a abertura e solicita a instalação. Quando detectado, o áudio usa o quarto núcleo."
+		return _t("Optional mode continues without the plugin. Mandatory mode interrupts startup and prompts for installation. When detected, the audio utilizes the fourth core.")
 	if option == &"livearea/style" and str(_preset.get(option)) not in ["a1", "a2", "a3", "a4", "a5"]:
-		return "Modelo especial do sistema/emulador: compatibilidade com aplicativos homebrew ainda não validada."
+		return _t("Special system/emulator model: compatibility with homebrew applications not yet validated.")
 	if option == &"application/title":
-		return "Experimental GXM 2D runtime. 3D, custom shaders and GPU particles are not supported."
+		return _t("Experimental GXM 2D runtime. 3D, custom shaders and GPU particles are not supported.")
 	return ""
 
 func _fail(message: String, error: int = ERR_INVALID_DATA) -> int:
@@ -241,7 +239,7 @@ func _export_project(preset: EditorExportPreset, debug: bool, path: String, _fla
 		if trophy_package.has("error"):
 			return _fail("Troféus: " + str(trophy_package.error))
 	if debug:
-		add_message(EXPORT_MESSAGE_INFO, "PS Vita", "Release export selected: this runtime has no debug template or remote debugger.")
+		add_message(EXPORT_MESSAGE_INFO, "PS Vita", _t("Release export selected: this runtime has no debug template or remote debugger."))
 	path = path.get_basename() + ".vpk" if path.get_extension().to_lower() in ["vpk", "zip", "pck"] else path + ".vpk"
 	var separate: bool = preset.get("data/separate_folder")
 	var package_pck := str(preset.get("data/package_format")) == "PCK"
@@ -250,48 +248,48 @@ func _export_project(preset: EditorExportPreset, debug: bool, path: String, _fla
 	var data_destination := destination.get_base_dir().path_join(folder)
 	var owner := str(preset.get("application/title_id"))
 	if separate and (FileAccess.file_exists(data_destination) or (DirAccess.dir_exists_absolute(data_destination) and FileAccess.get_file_as_string(data_destination.path_join(".vita-export-owner")) != owner)):
-		return _fail("A pasta de destino já existe e não pertence a este preset: " + data_destination)
+		return _fail(_t("The destination folder already exists and does not belong to this preset: ") + data_destination)
 	var template := ZIPReader.new()
 	if template.open(_template_path(preset)) != OK:
-		return _fail("Cannot open the runtime template.")
+		return _fail(_t("Cannot open the runtime template."))
 	var files := template.get_files()
 	for key in ASSETS:
 		if not ASSETS[key][0] in files:
 			template.close()
-			return _fail("Template is missing " + str(ASSETS[key][0]))
+			return _fail(_t("Template is missing ") + str(ASSETS[key][0]))
 	for required in ["eboot.bin", "libgodot.so", "gxm2d.cfg", "vita-template.json", "sce_sys/livearea/contents/template.xml"]:
 		if not required in files:
 			template.close()
-			return _fail("Template is missing " + required)
+			return _fail(_t("Template is missing ") + required)
 	var manifest = JSON.parse_string(template.read_file("vita-template.json").get_string_from_utf8())
 	if not manifest is Dictionary or manifest.get("format") != 1 or manifest.get("godot") != "4.8-stable":
 		template.close()
-		return _fail("Unsupported Vita template version.")
+		return _fail(_t("Unsupported Vita template version."))
 	if separate and not manifest.get("external_game_data", false):
 		template.close()
-		return _fail("Atualize o template para usar dados separados, ou desative Data / Separate Folder.")
+		return _fail(_t("Update the template to use separate data, or disable Data / Separate Folder."))
 	if preset.get("textures/gpu_format") not in manifest.get("texture_formats", ["RGBA8888"]):
 		template.close()
-		return _fail("Este template não suporta o formato selecionado. Atualize o template ou selecione RGBA8888.")
+		return _fail(_t("This template does not support the selected format. Update the template or select RGBA8888."))
 	for binary in ["eboot.bin", "libgodot.so"]:
 		var hashing := HashingContext.new()
 		hashing.start(HashingContext.HASH_SHA256)
 		hashing.update(template.read_file(binary))
 		if hashing.finish().hex_encode() != manifest.get("sha256", {}).get(binary, ""):
 			template.close()
-			return _fail("Template integrity check failed: " + binary)
+			return _fail(_t("Template integrity check failed: ") + binary)
 	var temp := ProjectSettings.globalize_path("res://.godot/vita-export-%s.%s" % [Time.get_ticks_usec(), "pck" if package_pck else "zip"])
 	# The generic save dialog defaults to Debug; this platform ships Release only.
 	var result := save_pack(preset, false, temp) if package_pck else save_zip(preset, false, temp)
 	if result.get("result", FAILED) != OK or not result.get("so_files", []).is_empty():
 		template.close()
 		DirAccess.remove_absolute(temp)
-		return _fail("Resource export failed or project contains unsupported native extensions.")
+		return _fail(_t("Resource export failed or project contains unsupported native extensions."))
 	var game := ZIPReader.new()
 	if not package_pck and game.open(temp) != OK:
 		template.close()
 		DirAccess.remove_absolute(temp)
-		return _fail("Cannot open exported resources.")
+		return _fail(_t("Cannot open exported resources."))
 	var staging := destination + ".partial-%s" % Time.get_ticks_usec()
 	var data_staging := data_destination + ".partial-%s" % Time.get_ticks_usec()
 	var zip := ZIPPacker.new()
@@ -379,15 +377,27 @@ func _export_project(preset: EditorExportPreset, debug: bool, path: String, _fla
 			restored = (DirAccess.rename_absolute(previous_vpk, destination) == OK) and restored
 		DirAccess.remove_absolute(staging)
 		if not restored:
-			return _fail("Falha ao restaurar a saída. Preserve os backups: " + previous_data + " e " + previous_vpk, error)
-		return _fail("VPK export failed; previous output was preserved.", error)
+			return _fail(_t("Failed to restore output. Preserve backups: {previous_data} and {previous_vpk}").format({
+				"previous_data": previous_data,
+				"previous_vpk": previous_vpk,
+			}), error)
+		return _fail(_t("VPK export failed; previous output was preserved."), error)
 	if backed_up_vpk:
 		DirAccess.remove_absolute(previous_vpk)
 	add_message(EXPORT_MESSAGE_INFO, "PS Vita", "VPK: " + destination)
 	if separate:
-		add_message(EXPORT_MESSAGE_INFO, "PS Vita", "Copie a pasta " + data_destination + " para ux0:data/ (destino: ux0:data/" + folder + ", formato: " + ("game.pck" if package_pck else "game_data solto") + ").")
+		var pack_format := _t("game.pck") if package_pck else _t("loose game_data")
+		var msg := _t("Copy folder {data_destination} to ux0:data/ (destination: ux0:data/{folder}, format: {pack_format}).").format({
+			"data_destination": data_destination,
+			"folder": folder,
+			"pack_format": pack_format,
+		})
+		add_message(EXPORT_MESSAGE_INFO, "PS Vita", msg)
 	if backed_up:
-		add_message(EXPORT_MESSAGE_INFO, "PS Vita", "Dados anteriores preservados em " + previous_data)
+		var msg := _t("Previous data preserved at {previous_data}").format({
+			"previous_data": previous_data,
+		})
+		add_message(EXPORT_MESSAGE_INFO, "PS Vita", msg)
 	return OK
 
 func _export_zip(preset: EditorExportPreset, _debug: bool, path: String, _flags: int) -> int:
@@ -408,3 +418,8 @@ func _write_data(path: String, bytes: PackedByteArray) -> int:
 	error = file.get_error()
 	file.close()
 	return error
+
+static func _t(message: String) -> String:
+	var domain := TranslationServer.get_or_add_domain(&"addons/psvita")
+	var translated := String(domain.translate(StringName(message)))
+	return translated if not translated.is_empty() else message
