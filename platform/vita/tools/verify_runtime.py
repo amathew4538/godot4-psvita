@@ -48,10 +48,12 @@ def verify(runtime, imports_file):
             _, info = struct.unpack_from("<II", reloc, offset)
             kind, index = info & 255, info >> 8
             relocations.add(kind)
-            if kind not in (2, 21, 22, 23):
-                raise ValueError(f"Unsupported relocation type {kind}")
             symbol = symbols[index]
-            if kind != 23 and symbol[5] == 0:
+            if kind == 61 and symbol[5] == 0:
+                raise ValueError("R_ARM_ALU_PC_G2 relocation requires a defined symbol")
+            if kind not in (2, 21, 22, 23, 61):
+                raise ValueError(f"Unsupported relocation type {kind}")
+            if kind not in (23, 61) and symbol[5] == 0:
                 imports.add(string(strings, symbol[0]))
     provided = set(re.findall(r'\{\s*"([^"\n]+)"\s*,', imports_file.read_text()))
     missing = imports - provided

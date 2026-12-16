@@ -268,6 +268,14 @@ int so_relocate(so_module *mod) {
         kuKernelCpuUnrestrictedMemcpy(ptr, &val, sizeof(uintptr_t));
         break;
 
+      case R_ARM_ALU_PC_G2:
+        /* This is a static PC-relative relocation. The linker has already
+         * applied it, and moving the image preserves the S - P displacement. */
+        if (sym->st_shndx == SHN_UNDEF) {
+          fatal_error("Unresolved R_ARM_ALU_PC_G2 relocation\n");
+        }
+        break;
+
       case R_ARM_GLOB_DAT:
       case R_ARM_JUMP_SLOT:
       {
