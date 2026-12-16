@@ -1,66 +1,62 @@
 # Godot 4.8-stable — PlayStation Vita
 
-Port experimental com VitaGL e loader de `libgodot.so`. O objetivo imediato é
-um template 2D funcional. O plano vigente, as evidências e os critérios de
-aceite estão em [ROADMAP.md](ROADMAP.md), revisado em 2026-10-10.
+**Read this in other languages:** [English](README.md) | [Português](README.pt-BR.md)
 
-## Estado atual
+An experimental port using VitaGL and a `libgodot.so` loader. The immediate goal
+is a functional 2D template. The current plan, supporting evidence, and
+acceptance criteria can be found in [ROADMAP.md](ROADMAP.md), last revised on 2026-10-10.
 
-O README principal registra boot, inicialização dos servidores, loop e logo no
-Vita. Esses são resultados históricos, não uma certificação do checkout atual.
-Há alterações locais de shaders, heap, patch VitaGL e um probe de UBO.
+## Current Status
 
-O probe corrigido `ubo-20261010T223545Z` registra **PASS** no Vita para base e
-range, com os dois payloads corretos e identidade conferida com o manifesto.
-A ponte de `CanvasData` foi implementada com uploads explícitos após o bind
-do shader e compilou para Vita. Os três casos do
-[Canvas State Probe](tools/canvas_state_probe/README.md) passaram no aparelho,
-com pixels exatamente nas cores esperadas e sem erros GL. Outros blocos
-flattened ainda exigem tratamento. O canvas 2D completo não está aprovado.
+The main README documents the boot process, server initialization, the main loop,
+and the display of a logo on the Vita. These are historical results and do not
+constitute a certification of the current checkout. There are local modifications
+to shaders, the heap, a VitaGL patch, and a UBO probe.
 
-Em 2026-10-10 foi compilado um novo probe identificado, com conferência dos
-bytes gravados, e o loader passou na compilação/link usando a mesma biblioteca.
-Veja as [instruções de build e teste](tools/ubo_binding_probe/README.md).
-O PASS de hardware cobre o probe UBO, não o canvas nem um novo build completo do engine.
+The corrected probe, `ubo-20261010T223545Z`, returns a **PASS** on the Vita for
+both base and range, with the two correct payloads verified against the
+manifest. The `CanvasData` bridge has been implemented with explicit uploads
+following shader binding and has been successfully compiled for the Vita. All
+three test cases from the [Canvas State Probe](tools/canvas_state_probe/README.md)
+passed on the device, yielding pixels with the exact expected colors and no GL
+errors. Other flattened blocks still require handling; the full 2D canvas system
+is not yet considered validated.
 
-Em 2026-10-11, o runtime atualizado foi linkado, validado e empacotado com a
-cena ColorRect (`colorrect-20261011T135110Z`, aplicativo `GDCT40001`). Os 650
-imports e o conteúdo do VPK passaram nas verificações locais. O teste de
-boot e renderização dessa versão no Vita está pendente; veja o ROADMAP.
+On 2026-10-10, a new probe was compiled and verified by checking the written
+bytes; the loader also compiled and linked successfully using the same library.
+See the [build and test instructions](tools/ubo_binding_probe/README.md).
+The hardware **PASS** applies specifically to the UBO probe, not to the canvas
+system or a full engine build.
 
-## Arquitetura e arquivos
+On 2026-10-11, the updated runtime was linked, validated, and packaged with a
+`ColorRect` scene (`colorrect-20261011T135110Z`, application ID `GDCT40001`). The 650 imports and the VPK content have passed local checks. Boot and rendering tests for this version on the Vita are still pending; see the ROADMAP.
 
-| Área | Local | Responsabilidade |
-|---|---|---|
-| Plataforma | `os_vita.*`, `display_server_vita.*`, `gl_manager_vita.*` | OS, janela fixa, contexto e loop |
-| Dispositivos | `audio_driver_vita.*`, `joypad_vita.*` | Áudio e controle; validar no teste integrado |
-| Build | `detect.py`, `SCsub` | Toolchain e geração PIC de `bin/libgodot.so` |
-| Executável | `loader/` | Carrega `.so`, resolve imports e empacota projeto de teste |
-| Renderer | `../../drivers/gles3/` | Compatibility adaptado; tradução ES3 para VitaGL/Cg |
-| Compatibilidade GL | `platform_gl.h` | Shims; inclui funções vazias ainda não equivalentes a ES3 |
-| VitaGL | `vitagl/` | Patch e notas de dependências |
-| Diagnóstico | `tools/` | Probes e análise de dumps |
+## Architecture and Files
 
-## Build e validação
+| Area | Location | Responsibility |
+| --- | --- | --- |
+| Platform | `os_vita.*`, `display_server_vita.*`, `gl_manager_vita.*` | OS, fixed window, context, and loop |
+| Devices | `audio_driver_vita.*`, `joypad_vita.*` | Audio and controls; to be validated via integration testing |
+| Build | `detect.py`, `SCsub` | Toolchain and PIC generation for `bin/libgodot.so` |
+| Executable | `loader/` | Loads `.so`, resolves imports, and packages the test project |
+| Renderer | `../../drivers/gles3/` | Adapted compatibility layer; translates ES3 to VitaGL/Cg |
+| GL Compatibility | `platform_gl.h` | Shims; includes empty functions for features not yet mapped to ES3 equivalents |
+| VitaGL | `vitagl/` | Patches and dependency notes |
+| Diagnostics | `tools/` | Probes and dump analysis |
 
-Consultar a [receita atual do runtime](BUILDING.md) e as
-[notas VitaGL](vitagl/README.md). SCons agora gera `bin/libgodot.so` com
-`vita_shared=yes` e `vita_gl_root` explícito. O empacotador
-`tools/package_runtime.py` verifica o ELF e os imports e exige o runtime e a
-dependência identificados antes de gerar o VPK com a cena ColorRect.
-O log antigo de ausência de `pkg-config` não descreve o ambiente atual.
+## Build and Validation
 
-Sequência mínima: biblioteca VitaGL identificada → probe UBO PASS no Vita →
-transporte de uniforms validado → ColorRect/textura/Label → runtime interativo.
-Para o binding, o teste em `tools/tests/test_vitagl_ubo_binding.py` é apenas
-uma guarda de presença da atribuição no código-fonte; não substitui o probe.
+Refer to the [current runtime build instructions](BUILDING.md) and the [VitaGL notes](vitagl/README.md). SCons now generates `bin/libgodot.so` using `vita_shared=yes` and an explicit `vita_gl_root`. The packager script, `tools/package_runtime.py`, verifies the ELF file and its imports, requiring the specified runtime and dependencies to be present before generating the VPK (which contains a `ColorRect` scene). Note that older logs mentioning the absence of `pkg-config` do not reflect the current environment. Minimum sequence: VitaGL library identified → UBO probe passes on Vita →
+uniform transport validated → ColorRect/texture/Label → interactive runtime.
+Regarding binding, the test in `tools/tests/test_vitagl_ubo_binding.py` serves only
+as a check for the presence of the assignment in the source code; it does not replace the probe.
 
-## Limites
+## Limitations
 
-O port não implementa um driver GLES3 completo. A compilação de shaders e os
-probes simples não aprovam todos os recursos do renderer. Atributos inteiros,
-bitcasts, interpolação e funções GL vazias exigem validação específica.
-3D e GPU particles estão fora do primeiro marco de aceite.
+This port does not implement a full GLES3 driver. Shader compilation and
+basic probes do not validate every feature of the renderer. Integer attributes,
+bitcasts, interpolation, and empty GL functions require specific validation.
+3D and GPU particles are outside the scope of the first acceptance milestone.
 
-Os relatos históricos de probes e bring-up permanecem no histórico Git.
-Para decisões atuais, usar a matriz de evidências e prioridades do ROADMAP.
+Historical records of probes and bring-up efforts remain in the Git history.
+For current decisions, refer to the evidence matrix and priorities outlined in the ROADMAP.

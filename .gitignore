@@ -425,3 +425,9 @@ platform/vita/tools/**/build-*/
 platform/vita/tools/**/CMakeFiles/
 platform/vita/tests/**/.godot/
 platform/vita/demo_assets/**/frame_manifest.json.bak
+
+# Extra Godot Module SDKs
+sdk/
+!sdk/PUT SDKS FOR MODULES HERE
+
+!vita3k.log

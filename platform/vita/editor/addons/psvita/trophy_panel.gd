@@ -25,8 +25,6 @@ var picker: FileDialog
 var picker_action := ""
 var network: HTTPRequest
 
-# TODO: ADD MISSING TRANSLATIONS IN THIS FILE
-
 func _ready() -> void:
 	custom_minimum_size = Vector2(700, 320)
 	var tabs := TabContainer.new()
@@ -44,33 +42,33 @@ func _ready() -> void:
 	enabled.text = _t("Include trophies in the VPK")
 
 	config.add_child(enabled)
-	comm_id = _field(config, "Communication ID", "GDOT40001_00")
-	title_edit = _field(config, "Título", "Meu jogo")
-	detail_edit = _field(config, "Descrição", "Troféus do projeto")
+	comm_id = _field(config, _t("Communication ID"), "GDOT40001_00")
+	title_edit = _field(config, _t("Title"), _t("My game"))
+	detail_edit = _field(config, _t("Description"), _t("Project trophies"))
 	var set_icon := Button.new()
-	set_icon.text = "Escolher ícone do conjunto (320 x 176)"
+	set_icon.text = _t("Choose set icon (320 x 176)")
 	set_icon.pressed.connect(func(): _pick("set_icon"))
 	config.add_child(set_icon)
 	var note := Label.new()
-	note.text = "PNG-8 automático. O TRP fica no VPK, mesmo com dados separados.\nNo Vita: NoTrpDrm + integração sceNpTrophy no jogo/runtime.\nEsta aba gera os arquivos; não desbloqueia troféus durante o jogo."
+	note.text = _t("Automatic PNG-8. The TRP stays in the VPK, even with separate data.\nOn Vita: NoTrpDrm + sceNpTrophy integration in the game/runtime.\nThis tab generates the files; it does not unlock trophies during gameplay.")
 	config.add_child(note)
 	var steam := VBoxContainer.new()
-	steam.name = "Importar Steam"
+	steam.name = _t("Import Steam")
 	tabs.add_child(steam)
-	app_id = _field(steam, "App ID", "Número do jogo na Steam")
-	language = _field(steam, "Idioma", "brazilian / english")
-	api_key = _field(steam, "Chave Web API Steam", "Usada apenas nesta sessão; não é salva")
+	app_id = _field(steam, _t("App ID"), _t("Game number on Steam"))
+	language = _field(steam, _t("Language"), "portuguese / english")
+	api_key = _field(steam, _t("Steam Web API key"), _t("Used only in this session; not saved"))
 	api_key.secret = true
 	var import_buttons := HBoxContainer.new()
 	steam.add_child(import_buttons)
-	_button(import_buttons, "Importar da Steam", _import_online)
-	_button(import_buttons, "Importar JSON Steam…", func(): _pick("json"))
-	_button(import_buttons, "Baixar ícones Steam", _download_icons)
+	_button(import_buttons, _t("Import from Steam"), _import_online)
+	_button(import_buttons, _t("Import Steam JSON..."), func(): _pick("json"))
+	_button(import_buttons, _t("Download Steam icons"), _download_icons)
 	var help := Label.new()
-	help.text = "JSON: resposta GetSchemaForGame/v2. Importa nomes, descrições e conquistas ocultas.\nNovos troféus começam em Bronze. Reimportar mantém IDs e suas edições.\nA chave é enviada somente à API oficial Steam por HTTPS."
+	help.text = _t("JSON: GetSchemaForGame/v2 response. Imports names, descriptions, and hidden achievements.\nNew trophies start as Bronze. Reimporting keeps IDs and your edits.\nThe key is sent only to the official Steam API over HTTPS.")
 	steam.add_child(help)
 	var edit := HBoxContainer.new()
-	edit.name = "Troféus"
+	edit.name = _t("Trophies")
 	tabs.add_child(edit)
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = 240
@@ -79,27 +77,31 @@ func _ready() -> void:
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.item_selected.connect(_select)
 	left.add_child(list)
-	_button(left, "Adicionar troféu", _add)
-	_button(left, "Remover último troféu", _remove_last)
+	_button(left, _t("Add trophy"), _add)
+	_button(left, _t("Remove last trophy"), _remove_last)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	edit.add_child(right)
-	key_edit = _field(right, "Chave no jogo / Steam", "ACH_WIN")
-	name_edit = _field(right, "Nome", "Nome do troféu")
+	key_edit = _field(right, _t("In-game / Steam key"), "ACH_WIN")
+	name_edit = _field(right, _t("Name"), _t("Trophy name"))
 	description_edit = TextEdit.new()
-	description_edit.placeholder_text = "Descrição"
+	description_edit.placeholder_text = _t("Description")
 	description_edit.custom_minimum_size.y = 60
 	right.add_child(description_edit)
 	var row := HBoxContainer.new()
 	right.add_child(row)
 	grade = OptionButton.new()
-	for label in ["Bronze", "Prata", "Ouro", "Platina"]:
+	var grade_bronze := _t("Bronze")
+	var grade_silver := _t("Silver")
+	var grade_gold := _t("Gold")
+	var grade_platinum := _t("Platinum")
+	for label in [grade_bronze, grade_silver, grade_gold, grade_platinum]:
 		grade.add_item(label)
 	row.add_child(grade)
 	hidden_box = CheckBox.new()
-	hidden_box.text = "Oculto"
+	hidden_box.text = _t("Hidden")
 	row.add_child(hidden_box)
-	_button(row, "Escolher ícone…", func(): _pick("icon"))
+	_button(row, _t("Choose icon…"), func(): _pick("icon"))
 	icon_label = Label.new()
 	icon_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	right.add_child(icon_label)
@@ -110,9 +112,9 @@ func _ready() -> void:
 	hidden_box.toggled.connect(func(_value): _store_selected())
 	var actions := HBoxContainer.new()
 	add_child(actions)
-	_button(actions, "Salvar configuração", _save)
-	_button(actions, "Gerar arquivos base + TRP", _generate)
-	_button(actions, "Abrir pasta gerada", func(): OS.shell_open(ProjectSettings.globalize_path(Tools.ROOT)))
+	_button(actions, _t("Save configuration"), _save)
+	_button(actions, _t("Generate base files + TRP"), _generate)
+	_button(actions, _t("Open generated folder"), func(): OS.shell_open(ProjectSettings.globalize_path(Tools.ROOT)))
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(status)
@@ -132,7 +134,7 @@ func _ready() -> void:
 		status.text = model.error
 		return
 	_load_fields()
-	status.text = "Configuração do projeto aberto. Salve antes de exportar."
+	status.text = _t("Project configuration opened. Save before exporting.")
 
 func _field(parent: Node, label: String, placeholder: String) -> LineEdit:
 	var row := HBoxContainer.new()
@@ -189,7 +191,7 @@ func _select(index: int) -> void:
 	description_edit.text = item.get("description", "")
 	grade.select(["B", "S", "G", "P"].find(item.grade))
 	hidden_box.button_pressed = item.get("hidden", false)
-	icon_label.text = item.get("icon", "") if not str(item.get("icon", "")).is_empty() else "Ícone provisório; escolha uma imagem ou baixe da Steam."
+	icon_label.text = item.get("icon", "") if not str(item.get("icon", "")).is_empty() else _t("Temporary icon; choose an image or download from Steam.")
 	syncing = false
 
 func _store_selected() -> void:
@@ -208,7 +210,7 @@ func _add() -> void:
 		return
 	_collect()
 	var count: int = model.trophies.size()
-	model.trophies.append({"id": count, "key": "ACH_%03d" % count, "name": "Novo troféu", "description": "", "grade": "B", "hidden": false, "icon": ""})
+	model.trophies.append({"id": count, "key": "ACH_%03d" % count, "name": _t("New trophy"), "description": "", "grade": "B", "hidden": false, "icon": ""})
 	_refresh()
 	list.select(count)
 	_select(count)
@@ -218,21 +220,21 @@ func _remove_last() -> void:
 		return
 	model.trophies.pop_back()
 	_refresh()
-	status.text = "Último troféu removido do rascunho. Não altere IDs de um conjunto já publicado."
+	status.text = _t("Last trophy removed from draft. Do not change IDs of an already published set.")
 
 func _save() -> void:
 	if busy or model.has("error"):
 		return
 	_collect()
 	var error := Tools.save_config(model)
-	status.text = "Configuração salva no projeto." if error == OK else error_string(error)
+	status.text = _t("Configuration saved to project.") if error == OK else error_string(error)
 
 func _generate() -> void:
 	if busy or model.has("error"):
 		return
 	_collect()
 	var error := Tools.generate(model)
-	status.text = "Arquivos gerados em vita_trophies/. O TRP será incluído ao exportar se a opção estiver marcada." if error.is_empty() else error
+	status.text = _t("Files generated in vita_trophies/. The TRP will be included on export if the option is checked.") if error.is_empty() else error
 
 func _pick(action: String) -> void:
 	if busy:
@@ -240,7 +242,9 @@ func _pick(action: String) -> void:
 	if action == "icon" and selected < 0:
 		return
 	picker_action = action
-	picker.filters = PackedStringArray(["*.json ; Steam JSON"]) if action == "json" else PackedStringArray(["*.png,*.jpg,*.jpeg,*.webp ; Imagens"])
+	var json_filter := _t("Steam JSON")
+	var image_filter := _t("Images")
+	picker.filters = PackedStringArray(["*.json ; " + json_filter]) if action == "json" else PackedStringArray(["*.png,*.jpg,*.jpeg,*.webp ; " + image_filter])
 	picker.popup_centered_ratio(0.65)
 
 func _picked(path: String) -> void:
@@ -249,7 +253,7 @@ func _picked(path: String) -> void:
 		return
 	var image := Image.load_from_file(path)
 	if image == null:
-		status.text = "Imagem inválida."
+		status.text = _t("Invalid image.")
 		return
 	var is_set := picker_action == "set_icon"
 	var target := Tools.ROOT + ("/icons/set.png" if is_set else "/icons/trophy_%03d.png" % int(model.trophies[selected].id))
@@ -262,7 +266,7 @@ func _picked(path: String) -> void:
 	else:
 		model.trophies[selected].icon = target
 		icon_label.text = target
-	status.text = "Ícone copiado para o projeto e convertido em PNG-8. Salve a configuração."
+	status.text = _t("Icon copied to project and converted to PNG-8. Save the configuration.")
 
 func _apply_schema(schema: Variant) -> void:
 	_collect()
@@ -272,26 +276,26 @@ func _apply_schema(schema: Variant) -> void:
 		return
 	model = imported
 	_load_fields()
-	status.text = "%d troféus no rascunho. Revise as categorias, baixe os ícones e salve." % model.trophies.size()
+	status.text = _t("{count} trophies in draft. Review categories, download icons, and save.").format({"count": model.trophies.size()})
 
 func _import_online() -> void:
 	if busy:
 		return
 	if not app_id.text.is_valid_int() or int(app_id.text) <= 0 or api_key.text.strip_edges().is_empty():
-		status.text = "Informe App ID numérico e chave Web API Steam, ou importe o JSON."
+		status.text = _t("Enter a numeric App ID and Steam Web API key, or import the JSON.")
 		return
 	busy = true
-	status.text = "Consultando a Steam…"
+	status.text = _t("Querying Steam…")
 	var url := "https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?appid=%s&l=%s&key=%s" % [app_id.text.uri_encode(), language.text.uri_encode(), api_key.text.strip_edges().uri_encode()]
 	var error := network.request(url)
 	if error != OK:
 		busy = false
-		status.text = "Não foi possível iniciar a consulta Steam."
+		status.text = _t("Could not start Steam query.")
 		return
 	var response: Array = await network.request_completed
 	busy = false
 	if response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200:
-		status.text = "Falha na Steam (HTTP %s). Verifique a chave e a conexão, ou importe o JSON." % response[1]
+		status.text = _t("Steam request failed (HTTP {code}). Check your key and connection, or import the JSON.").format({"code": response[1]})
 		return
 	_apply_schema(JSON.parse_string(response[3].get_string_from_utf8()))
 
@@ -312,7 +316,7 @@ func _download_icons() -> void:
 		if not url.begins_with("https://") or not allowed:
 			failed += 1
 			continue
-		status.text = "Baixando ícone %03d…" % int(item.id)
+		status.text = _t("Downloading icon {id}…").format({"id": "%03d" % int(item.id)})
 		if network.request(url) != OK:
 			failed += 1
 			continue
@@ -336,7 +340,7 @@ func _download_icons() -> void:
 		downloaded += 1
 	busy = false
 	_refresh()
-	status.text = "%d ícones baixados; %d indisponíveis. Salve a configuração." % [downloaded, failed]
+	status.text = _t("{downloaded} icons downloaded; {failed} unavailable. Save the configuration.").format({"downloaded": downloaded, "failed": failed})
 
 static func _t(message: String) -> String:
 	var domain := TranslationServer.get_or_add_domain(&"addons/psvita")

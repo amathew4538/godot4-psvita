@@ -4,8 +4,6 @@ extends RefCounted
 const ROOT = "res://vita_trophies"
 const CONFIG = ROOT + "/trophies.json"
 
-# TODO: ADD MISSING TRANSLATIONS IN THIS FILE
-
 static func defaults() -> Dictionary:
 	var communication_id := "GDOT40001_00"
 	var presets := ConfigFile.new()
@@ -14,7 +12,9 @@ static func defaults() -> Dictionary:
 			if presets.get_value(section, "platform", "") == "PS Vita":
 				communication_id = str(presets.get_value(section + ".options", "application/title_id", "GDOT40001")) + "_00"
 				break
-	return {"format": 1, "enabled": false, "communication_id": communication_id, "title": str(ProjectSettings.get_setting("application/config/name", "Meu jogo")), "description": "Troféus do projeto", "steam_app_id": "", "language": "brazilian", "set_icon": "", "trophies": []}
+	var default_title := _t("My game")
+	var default_description := _t("Project trophies")
+	return {"format": 1, "enabled": false, "communication_id": communication_id, "title": str(ProjectSettings.get_setting("application/config/name", default_title)), "description": default_description, "steam_app_id": "", "language": "brazilian", "set_icon": "", "trophies": []}
 
 static func _xml_text_valid(text: String) -> bool:
 	for i in range(text.length()):
@@ -27,7 +27,8 @@ static func read_config() -> Dictionary:
 	if not FileAccess.file_exists(CONFIG):
 		return defaults()
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(CONFIG))
-	return parsed if parsed is Dictionary else {"enabled": true, "error": "Configuração de troféus inválida."}
+	var invalid_config_msg := _t("Invalid trophy configuration.")
+	return parsed if parsed is Dictionary else {"enabled": true, "error": invalid_config_msg}
 
 static func validate(model: Dictionary) -> String:
 	if model.has("error"):
@@ -35,47 +36,47 @@ static func validate(model: Dictionary) -> String:
 	var re := RegEx.new()
 	re.compile("\\A[A-Z0-9]{9}_00\\z")
 	if re.search(str(model.get("communication_id", ""))) == null:
-		return "Communication ID: use 9 letras maiúsculas/dígitos seguidos de _00."
+		return _t("Communication ID: use 9 uppercase letters/digits followed by _00.")
 	if str(model.get("title", "")).strip_edges().is_empty():
-		return "Informe o título do conjunto."
+		return _t("Enter the set title.")
 	for field in ["title", "description"]:
 		if not _xml_text_valid(str(model.get(field, ""))):
-			return "Remova caracteres de controle do título/descrição."
+			return _t("Remove control characters from the title/description.")
 	var entries = model.get("trophies", [])
 	if not entries is Array or entries.is_empty() or entries.size() > 128:
-		return "O conjunto precisa de 1 a 128 troféus."
+		return _t("The set needs 1 to 128 trophies.")
 	var ids := {}
 	var keys := {}
 	var platinum := 0
 	for item in entries:
 		if not item is Dictionary:
-			return "Definição de troféu inválida."
+			return _t("Invalid trophy definition.")
 		var id := int(item.get("id", -1))
 		var key := str(item.get("key", ""))
 		if id < 0 or id >= entries.size() or ids.has(id):
-			return "IDs devem ser únicos e consecutivos, começando em zero."
+			return _t("IDs must be unique and consecutive, starting at zero.")
 		if key.is_empty() or keys.has(key):
-			return "Cada troféu precisa de uma chave exclusiva."
+			return _t("Each trophy needs a unique key.")
 		if str(item.get("name", "")).strip_edges().is_empty():
-			return "Preencha o nome de todos os troféus."
+			return _t("Fill in the name for all trophies.")
 		if not _xml_text_valid(str(item.name)) or not _xml_text_valid(str(item.get("description", ""))):
-			return "Nome/descrição de troféu contém caracteres inválidos para XML."
+			return _t("Trophy name/description contains characters invalid for XML.")
 		if item.get("grade", "") not in ["B", "S", "G", "P"]:
-			return "Escolha Bronze, Prata, Ouro ou Platina."
+			return _t("Choose Bronze, Silver, Gold, or Platinum.")
 		platinum += 1 if item.grade == "P" else 0
 		ids[id] = true
 		keys[key] = true
 	if platinum > 1:
-		return "Use no máximo uma platina por conjunto."
+		return _t("Use at most one platinum per set.")
 	return ""
 
 # Steam GetSchemaForGame/v2 JSON; reimports preserve IDs and custom edits.
 static func import_schema(schema: Variant, current: Dictionary) -> Dictionary:
 	if not schema is Dictionary or not schema.get("game") is Dictionary:
-		return {"error": "JSON esperado: game.availableGameStats.achievements (GetSchemaForGame/v2)."}
+		return {"error": _t("Expected JSON: game.availableGameStats.achievements (GetSchemaForGame/v2).")}
 	var stats = schema.game.get("availableGameStats", {})
 	if not stats is Dictionary or not stats.get("achievements") is Array or stats.achievements.is_empty():
-		return {"error": "A Steam não retornou conquistas para este jogo."}
+		return {"error": _t("Steam did not return achievements for this game.")}
 	var result := current.duplicate(true)
 	var entries: Array = result.get("trophies", [])
 	var existing := {}
@@ -83,15 +84,16 @@ static func import_schema(schema: Variant, current: Dictionary) -> Dictionary:
 		existing[str(item.key)] = true
 	for achievement in stats.achievements:
 		if not achievement is Dictionary or str(achievement.get("name", "")).is_empty():
-			return {"error": "Conquista Steam sem nome interno."}
+			return {"error": _t("Steam achievement missing internal name.")}
 		var key := str(achievement.name)
 		if existing.has(key):
 			continue
 		entries.append({"id": entries.size(), "key": key, "name": str(achievement.get("displayName", key)), "description": str(achievement.get("description", "")), "grade": "B", "hidden": int(achievement.get("hidden", 0)) != 0, "icon": "", "steam_icon": str(achievement.get("icon", ""))})
 		existing[key] = true
 	result.trophies = entries
+	var fallback_game_name := _t("My game")
 	if result.title.is_empty():
-		result.title = str(schema.game.get("gameName", "Meu jogo"))
+		result.title = str(schema.game.get("gameName", fallback_game_name))
 	var error := validate(result)
 	return {"error": error} if not error.is_empty() else result
 
@@ -238,12 +240,12 @@ static func build(model: Dictionary) -> Dictionary:
 		localized += " <trophy %s><name>%s</name><detail>%s</detail></trophy>\n" % [attrs, str(item.name).xml_escape(), str(item.get("description", "")).xml_escape()]
 		var png := _icon(str(item.get("icon", "")), Vector2i(240, 240), item.grade)
 		if png.is_empty():
-			return {"error": "Não foi possível ler o ícone do troféu %s." % item.id}
+			return {"error": _t("Could not read trophy {id} icon.").format({"id": item.id})}
 		icons["TROP%03d.PNG" % int(item.id)] = png
 		mapping[str(item.key)] = int(item.id)
 	var set_icon := _icon(str(model.get("set_icon", "")), Vector2i(320, 176), "")
 	if set_icon.is_empty():
-		return {"error": "Não foi possível ler o ícone do conjunto."}
+		return {"error": _t("Could not read set icon.")}
 	var files := {"TROPCONF.SFM": (conf + "</trophyconf>\n").to_utf8_buffer(), "TROP.SFM": (localized + "</trophyconf>\n").to_utf8_buffer(), "ICON0.PNG": set_icon}
 	files.merge(icons)
 	return {"files": files, "trp": pack_trp(files), "mapping": mapping, "vpk_path": "sce_sys/trophy/%s/TROPHY.TRP" % model.communication_id}
@@ -265,8 +267,13 @@ static func generate(model: Dictionary) -> String:
 	error = write_file(ROOT + "/achievement_to_trophy.json", JSON.stringify(built.mapping, "\t").to_utf8_buffer())
 	if error != OK:
 		return error_string(error)
-	var guide: String = "# Troféus PS Vita\n\nDefinições editáveis: trophies.json.\nArte e XML gerados: source/.\nPacote: vpk_inject/" + built.vpk_path + ".\nMapa de chaves Steam para IDs Vita: achievement_to_trophy.json.\n\nO editor inclui o TRP no VPK quando Incluir troféus no VPK está marcado.\nOs arquivos fonte desta pasta não são incluídos nos dados do jogo.\nA API key Steam não é salva. Bronze é a categoria inicial; revise os tipos.\n\nEsses arquivos não desbloqueiam conquistas sozinhos. O jogo precisa chamar\nsceNpTrophy pelo runtime/ponte nativa, usando os IDs do mapa. A ponte de\ndesbloqueio ainda não está implementada neste runtime Godot. NoTrpDrm deve\nestar configurado no aparelho conforme seu README. Valide no Vita antes\nde publicar e não altere IDs de um conjunto já registrado.\n\nReferências:\nhttps://github.com/Rinnegatamante/NoTrpDrm\nhttps://partner.steamgames.com/doc/webapi/ISteamUserStats#GetSchemaForGame\n"
+	var guide: String = _t("# PS Vita Trophies\n\nEditable definitions: trophies.json.\nGenerated art and XML: source/.\nPackage: vpk_inject/{vpk_path}.\nSteam keys to Vita IDs map: achievement_to_trophy.json.\n\nThe editor includes the TRP in the VPK when Include trophies in the VPK is checked.\nSource files in this folder are not included in game data.\nThe Steam API key is not saved. Bronze is the starting grade; review the types.\n\nThese files do not unlock achievements by themselves. The game must call\nsceNpTrophy via the runtime/native bridge, using the IDs from the map. The unlock\nbridge is not implemented yet in this Godot runtime. NoTrpDrm must be\nconfigured on the device according to its README. Validate on Vita before\npublishing and do not change IDs of an already registered set.\n\nReferences:\nhttps://github.com/Rinnegatamante/NoTrpDrm\nhttps://partner.steamgames.com/doc/webapi/ISteamUserStats#GetSchemaForGame\n").format({"vpk_path": built.vpk_path})
 	error = write_file(ROOT + "/LEIA-ME.md", guide.to_utf8_buffer())
 	if error != OK:
 		return error_string(error)
 	return ""
+
+static func _t(message: String) -> String:
+	var domain := TranslationServer.get_or_add_domain(&"addons/psvita")
+	var translated := String(domain.translate(StringName(message)))
+	return translated if not translated.is_empty() else message

@@ -234,8 +234,8 @@ extern int ceil();
 extern int ceilf();
 extern int chdir();
 extern int chmod();
-extern int clock();
 extern int clock_gettime();
+extern int clock();
 extern int close();
 extern int closedir();
 extern int compress();
@@ -350,12 +350,12 @@ extern int glFramebufferRenderbuffer();
 extern int glFramebufferTexture2D();
 extern int glFrontFace();
 extern int glGenBuffers();
+extern int glGenerateMipmap();
 extern int glGenFramebuffers();
 extern int glGenQueries();
 extern int glGenRenderbuffers();
 extern int glGenTextures();
 extern int glGenVertexArrays();
-extern int glGenerateMipmap();
 extern int glGetFloatv();
 extern int glGetIntegerv();
 extern int glGetProgramBinary();
@@ -382,6 +382,7 @@ extern int glStencilOp();
 extern int glTexImage2D();
 extern int glTexParameterf();
 extern int glTexParameteri();
+extern int glTexSubImage2D();
 extern int glUniform1f();
 extern int glUniform1i();
 extern int glUniform1iv();
@@ -481,9 +482,9 @@ extern int png_create_write_struct();
 extern int png_destroy_read_struct();
 extern int png_destroy_write_struct();
 extern int png_error();
-extern int png_get_IHDR();
 extern int png_get_bit_depth();
 extern int png_get_channels();
+extern int png_get_IHDR();
 extern int png_get_io_ptr();
 extern int png_get_rowbytes();
 extern int png_get_valid();
@@ -496,10 +497,10 @@ extern int png_read_end();
 extern int png_read_image();
 extern int png_read_info();
 extern int png_read_update_info();
-extern int png_set_IHDR();
 extern int png_set_add_alpha();
 extern int png_set_expand_gray_1_2_4_to_8();
 extern int png_set_gray_to_rgb();
+extern int png_set_IHDR();
 extern int png_set_interlace_handling();
 extern int png_set_longjmp_fn();
 extern int png_set_palette_to_rgb();
@@ -536,6 +537,7 @@ extern int realloc();
 extern int recv();
 extern int recvfrom();
 extern int remainder();
+extern int remainderf();
 extern int rename();
 extern int rewind();
 extern int rint();
@@ -596,6 +598,7 @@ extern int strdup();
 extern int strerror();
 extern int strftime();
 extern int strlen();
+extern int strncasecmp();
 extern int strncat();
 extern int strncmp();
 extern int strncpy();
@@ -626,6 +629,7 @@ extern int th_packet_iskeyframe();
 extern int th_setup_free();
 extern int time();
 extern int tolower();
+extern int trunc();
 extern int tzset();
 extern int uncompress();
 extern int unlink();
@@ -644,7 +648,6 @@ extern int vorbis_dsp_clear();
 extern int vorbis_granule_time();
 extern int vorbis_info_clear();
 extern int vorbis_info_init();
-extern int vorbis_synthesis();
 extern int vorbis_synthesis_blockin();
 extern int vorbis_synthesis_headerin();
 extern int vorbis_synthesis_idheader();
@@ -653,6 +656,7 @@ extern int vorbis_synthesis_pcmout();
 extern int vorbis_synthesis_read();
 extern int vorbis_synthesis_restart();
 extern int vorbis_synthesis_trackonly();
+extern int vorbis_synthesis();
 extern int vprintf();
 extern int vsnprintf();
 extern int wcscmp();
@@ -918,8 +922,8 @@ so_default_dynlib default_dynlib[] = {
   { "ceilf", (uintptr_t)&ceilf },
   { "chdir", (uintptr_t)&chdir },
   { "chmod", (uintptr_t)&chmod },
-  { "clock", (uintptr_t)&clock },
   { "clock_gettime", (uintptr_t)&clock_gettime },
+  { "clock", (uintptr_t)&clock },
   { "close", (uintptr_t)&close },
   { "closedir", (uintptr_t)&closedir },
   { "compress", (uintptr_t)&compress },
@@ -1034,12 +1038,12 @@ so_default_dynlib default_dynlib[] = {
   { "glFramebufferTexture2D", (uintptr_t)&glFramebufferTexture2D },
   { "glFrontFace", (uintptr_t)&glFrontFace },
   { "glGenBuffers", (uintptr_t)&glGenBuffers },
+  { "glGenerateMipmap", (uintptr_t)&glGenerateMipmap },
   { "glGenFramebuffers", (uintptr_t)&glGenFramebuffers },
   { "glGenQueries", (uintptr_t)&glGenQueries },
   { "glGenRenderbuffers", (uintptr_t)&glGenRenderbuffers },
   { "glGenTextures", (uintptr_t)&glGenTextures },
   { "glGenVertexArrays", (uintptr_t)&glGenVertexArrays },
-  { "glGenerateMipmap", (uintptr_t)&glGenerateMipmap },
   { "glGetFloatv", (uintptr_t)&glGetFloatv },
   { "glGetIntegerv", (uintptr_t)&glGetIntegerv },
   { "glGetProgramBinary", (uintptr_t)&glGetProgramBinary },
@@ -1066,6 +1070,7 @@ so_default_dynlib default_dynlib[] = {
   { "glTexImage2D", (uintptr_t)&glTexImage2D },
   { "glTexParameterf", (uintptr_t)&glTexParameterf },
   { "glTexParameteri", (uintptr_t)&glTexParameteri },
+  { "glTexSubImage2D", (uintptr_t)&glTexSubImage2D },
   { "glUniform1f", (uintptr_t)&glUniform1f },
   { "glUniform1i", (uintptr_t)&glUniform1i },
   { "glUniform1iv", (uintptr_t)&glUniform1iv },
@@ -1165,9 +1170,9 @@ so_default_dynlib default_dynlib[] = {
   { "png_destroy_read_struct", (uintptr_t)&png_destroy_read_struct },
   { "png_destroy_write_struct", (uintptr_t)&png_destroy_write_struct },
   { "png_error", (uintptr_t)&png_error },
-  { "png_get_IHDR", (uintptr_t)&png_get_IHDR },
   { "png_get_bit_depth", (uintptr_t)&png_get_bit_depth },
   { "png_get_channels", (uintptr_t)&png_get_channels },
+  { "png_get_IHDR", (uintptr_t)&png_get_IHDR },
   { "png_get_io_ptr", (uintptr_t)&png_get_io_ptr },
   { "png_get_rowbytes", (uintptr_t)&png_get_rowbytes },
   { "png_get_valid", (uintptr_t)&png_get_valid },
@@ -1180,10 +1185,10 @@ so_default_dynlib default_dynlib[] = {
   { "png_read_image", (uintptr_t)&png_read_image },
   { "png_read_info", (uintptr_t)&png_read_info },
   { "png_read_update_info", (uintptr_t)&png_read_update_info },
-  { "png_set_IHDR", (uintptr_t)&png_set_IHDR },
   { "png_set_add_alpha", (uintptr_t)&png_set_add_alpha },
   { "png_set_expand_gray_1_2_4_to_8", (uintptr_t)&png_set_expand_gray_1_2_4_to_8 },
   { "png_set_gray_to_rgb", (uintptr_t)&png_set_gray_to_rgb },
+  { "png_set_IHDR", (uintptr_t)&png_set_IHDR },
   { "png_set_interlace_handling", (uintptr_t)&png_set_interlace_handling },
   { "png_set_longjmp_fn", (uintptr_t)&png_set_longjmp_fn },
   { "png_set_palette_to_rgb", (uintptr_t)&png_set_palette_to_rgb },
@@ -1220,6 +1225,7 @@ so_default_dynlib default_dynlib[] = {
   { "recv", (uintptr_t)&recv },
   { "recvfrom", (uintptr_t)&recvfrom },
   { "remainder", (uintptr_t)&remainder },
+  { "remainderf", (uintptr_t)&remainderf },
   { "rename", (uintptr_t)&rename },
   { "rewind", (uintptr_t)&rewind },
   { "rint", (uintptr_t)&rint },
@@ -1240,8 +1246,10 @@ so_default_dynlib default_dynlib[] = {
   { "sceIoOpen", (uintptr_t)&sceIoOpen },
   { "sceIoRemove", (uintptr_t)&sceIoRemove },
   { "sceIoWrite", (uintptr_t)&sceIoWrite },
+  { "sceKernelChangeThreadCpuAffinityMask", (uintptr_t)&sceKernelChangeThreadCpuAffinityMask },
   { "sceKernelExitProcess", (uintptr_t)&sceKernelExitProcess },
   { "sceKernelGetRandomNumber", (uintptr_t)&sceKernelGetRandomNumber },
+  { "sceKernelGetThreadId", (uintptr_t)&sceKernelGetThreadId },
   { "sceMotionGetState", (uintptr_t)&sceMotionGetState },
   { "sceMotionStartSampling", (uintptr_t)&sceMotionStartSampling },
   { "scePowerSetArmClockFrequency", (uintptr_t)&scePowerSetArmClockFrequency },
@@ -1254,8 +1262,6 @@ so_default_dynlib default_dynlib[] = {
   { "send", (uintptr_t)&send },
   { "sendto", (uintptr_t)&sendto },
   { "setenv", (uintptr_t)&setenv },
-  { "sceKernelChangeThreadCpuAffinityMask", (uintptr_t)&sceKernelChangeThreadCpuAffinityMask },
-  { "sceKernelGetThreadId", (uintptr_t)&sceKernelGetThreadId },
   { "setjmp", (uintptr_t)&setjmp },
   { "setlocale", (uintptr_t)&setlocale },
   { "setsid", (uintptr_t)&setsid },
@@ -1282,6 +1288,7 @@ so_default_dynlib default_dynlib[] = {
   { "strerror", (uintptr_t)&strerror },
   { "strftime", (uintptr_t)&strftime },
   { "strlen", (uintptr_t)&strlen },
+  { "strncasecmp", (uintptr_t)&strncasecmp },
   { "strncat", (uintptr_t)&strncat },
   { "strncmp", (uintptr_t)&strncmp },
   { "strncpy", (uintptr_t)&strncpy },
@@ -1312,6 +1319,7 @@ so_default_dynlib default_dynlib[] = {
   { "th_setup_free", (uintptr_t)&th_setup_free },
   { "time", (uintptr_t)&time },
   { "tolower", (uintptr_t)&tolower },
+  { "trunc", (uintptr_t)&trunc },
   { "tzset", (uintptr_t)&tzset },
   { "uncompress", (uintptr_t)&uncompress },
   { "unlink", (uintptr_t)&unlink },
@@ -1330,7 +1338,6 @@ so_default_dynlib default_dynlib[] = {
   { "vorbis_granule_time", (uintptr_t)&vorbis_granule_time },
   { "vorbis_info_clear", (uintptr_t)&vorbis_info_clear },
   { "vorbis_info_init", (uintptr_t)&vorbis_info_init },
-  { "vorbis_synthesis", (uintptr_t)&vorbis_synthesis },
   { "vorbis_synthesis_blockin", (uintptr_t)&vorbis_synthesis_blockin },
   { "vorbis_synthesis_headerin", (uintptr_t)&vorbis_synthesis_headerin },
   { "vorbis_synthesis_idheader", (uintptr_t)&vorbis_synthesis_idheader },
@@ -1339,6 +1346,7 @@ so_default_dynlib default_dynlib[] = {
   { "vorbis_synthesis_read", (uintptr_t)&vorbis_synthesis_read },
   { "vorbis_synthesis_restart", (uintptr_t)&vorbis_synthesis_restart },
   { "vorbis_synthesis_trackonly", (uintptr_t)&vorbis_synthesis_trackonly },
+  { "vorbis_synthesis", (uintptr_t)&vorbis_synthesis },
   { "vprintf", (uintptr_t)&vprintf },
   { "vsnprintf", (uintptr_t)&vsnprintf },
   { "wcscmp", (uintptr_t)&wcscmp },

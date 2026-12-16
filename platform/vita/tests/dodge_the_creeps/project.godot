@@ -75,7 +75,7 @@ start_game={
 
 [threading]
 
-# Keep the worker pool bounded for the PS Vita's constrained 4-core CPU.
+; Keep the worker pool bounded for the PS Vita's constrained 4-core CPU.
 worker_pool/max_threads=2
 worker_pool/low_priority_thread_ratio=0.3
 
