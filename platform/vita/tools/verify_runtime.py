@@ -2,12 +2,12 @@
 """Validate the ELF contract supported by loader/so_util.c before packaging."""
 import argparse
 import json
-from pathlib import Path
 import re
 import struct
+from pathlib import Path
 
 
-def verify(runtime, imports_file):
+def verify(runtime, imports_files):
     data = runtime.read_bytes()
     if data[:7] != b"\x7fELF\x01\x01\x01":
         raise ValueError("Expected little-endian ELF32")
@@ -55,7 +55,10 @@ def verify(runtime, imports_file):
                 raise ValueError(f"Unsupported relocation type {kind}")
             if kind not in (23, 61) and symbol[5] == 0:
                 imports.add(string(strings, symbol[0]))
-    provided = set(re.findall(r'\{\s*"([^"\n]+)"\s*,', imports_file.read_text()))
+    provided = set()
+    for path in imports_files:
+        provided.update(re.findall(r'\{\s*"([^"\n]+)"\s*,', path.read_text()))
+
     missing = imports - provided
     if missing:
         raise ValueError(f"Imports missing from loader: {sorted(missing)}")
@@ -69,7 +72,7 @@ def verify(runtime, imports_file):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runtime", type=Path)
-    parser.add_argument("--imports", type=Path, default=Path(__file__).resolve().parents[1] / "loader/default_dynlib.c")
+    parser.add_argument("--imports", nargs="+", type=Path, default=[Path(__file__).resolve().parents[1] / "loader/default_dynlib.c"])
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     report = verify(args.runtime, args.imports)

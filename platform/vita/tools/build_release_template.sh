@@ -1,11 +1,71 @@
 #!/bin/sh
 # Run under WSL. Builds the experimental GXM 2D/3D runtime, the generic loader
 # and the portable editor export template (vita_release.zip).
-# Usage: build_release_template.sh <vitagl-root> <output-dir> [build-id]
+# Usage: build_release_template.sh <vitagl-root> <output-dir> [build-id] [--import <name>]...
 set -eu
 
+USE_MONO="${USE_MONO:-false}"
+
+is_true() {
+	local val
+	val="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
+	case "$val" in
+		1|true|yes|on) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+if is_true "$USE_MONO"; then
+  	echo "Mono enabled"
+else
+  	echo "Mono disabled"
+fi
+
+usage() {
+    echo "Usage: build_release_template.sh <vitagl-root-or-lib> [output-dir] [build-id] [--import <name>]..." >&2
+    exit 1
+}
+
+imports=""
+positional=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --import)
+            shift 1
+            [ "$#" -gt 0 ] || { echo "Missing argument after --import" >&2; exit 1; }
+            if [ -z "$imports" ]; then
+                imports="$1"
+            else
+                imports="$imports $1"
+            fi
+            shift 1
+            ;;
+        --)
+            shift 1
+            while [ "$#" -gt 0 ]; do
+                positional="${positional:+$positional }$1"
+                shift 1
+            done
+            ;;
+        -*)
+            echo "Unknown option: $1" >&2
+            usage
+            ;;
+        *)
+            positional="${positional:+$positional }$1"
+            shift 1
+            ;;
+    esac
+done
+
+# Restore positional arguments in order: $1=vitagl, $2=output-dir, $3=build-id
+# shellcheck disable=SC2086
+set -- $positional
+
 engine=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-vitagl=${1:?Usage: build_release_template.sh <vitagl-root-or-lib> [output-dir] [build-id]}
+vitagl=${1:-}
+[ -n "$vitagl" ] || usage
 [ -f "$vitagl" ] && vitagl=$(dirname -- "$vitagl")
 
 default_out="$(dirname -- "$engine")/editor-vita-integrado"
@@ -20,11 +80,29 @@ export VITASDK=${VITASDK:-/usr/local/vitasdk}
 mkdir -p "$work"
 cd "$engine"
 
-python3 -m SCons platform=vita arch=arm32 target=template_release optimize=size \
-    disable_path_overrides=no vita_shared=yes vita_gxm3d=yes vita_gl_root="$vitagl" -j"$jobs"
+if is_true "$USE_MONO"; then
+	python3 -m SCons platform=vita arch=arm32 target=template_release optimize=size \
+		module_mono_enabled=yes disable_path_overrides=no vita_shared=yes \
+		vita_gxm3d=yes vita_gl_root="$vitagl" -j"$jobs"
+else
+	python3 -m SCons platform=vita arch=arm32 target=template_release optimize=size \
+		disable_path_overrides=no vita_shared=yes vita_gxm3d=yes vita_gl_root="$vitagl" -j"$jobs"
+fi
+
 cp bin/libgodot_gxm3d.so "$work/libgodot.so"
 "$VITASDK/bin/arm-vita-eabi-strip" --strip-unneeded "$work/libgodot.so"
-python3 platform/vita/tools/verify_runtime.py "$work/libgodot.so" --report "$work/runtime-validation.json"
+
+if [ -n "$imports" ]; then
+    # shellcheck disable=SC2086
+    set -- $imports
+    python3 platform/vita/tools/verify_runtime.py "$work/libgodot.so" \
+        --imports "$@" \
+        --report "$work/runtime-validation.json"
+else
+    python3 platform/vita/tools/verify_runtime.py "$work/libgodot.so" \
+        --report "$work/runtime-validation.json"
+fi
+
 cmake -S platform/vita/loader -B "$work/loader" \
     -DVITA_RUNTIME="$work/libgodot.so" \
     -DVITA_GAME_DATA="$engine/platform/vita/tests/mesh3d" \

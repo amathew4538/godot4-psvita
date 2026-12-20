@@ -9,12 +9,12 @@ SDK_DIR="${SDK_DIR:-$SOURCE/sdk}"
 USE_MONO="${USE_MONO:-false}"
 
 is_true() {
-  local val
-  val="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
-  case "$val" in
-    1|true|yes|on) return 0 ;;
-    *) return 1 ;;
-  esac
+	local val
+	val="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
+	case "$val" in
+		1|true|yes|on) return 0 ;;
+		*) return 1 ;;
+	esac
 }
 
 if is_true "$USE_MONO"; then
