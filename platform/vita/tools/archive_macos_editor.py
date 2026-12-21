@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--source", type=Path, default=ROOT / "editor-vita-integrado-macos")
@@ -16,8 +17,8 @@ parser.add_argument("--exe-name", default=None)
 args = parser.parse_args()
 
 source = args.source.resolve()
-release = ROOT / "releases"
-release.mkdir(exist_ok=True)
+release = REPO_ROOT / "releases"
+release.mkdir(parents=True, exist_ok=True)
 
 name = args.release_name
 destination = release / f"{name}.zip"

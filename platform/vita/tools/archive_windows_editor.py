@@ -5,11 +5,15 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--source", type=Path, default=ROOT / "editor-vita-integrado")
 source = parser.parse_args().source.resolve()
-release = ROOT / "releases"
-release.mkdir(exist_ok=True)
+
+release = REPO_ROOT / "releases"
+release.mkdir(parents=True, exist_ok=True)
+
 name = "Godot-Vita-4.8-stable-Windows-x64"
 destination = release / (name + ".zip")
 

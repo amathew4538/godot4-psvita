@@ -65,9 +65,7 @@ jobs:
         with:
           if-no-files-found: error
           name: windows-editor
-          path: |
-            *.zip
-            bin/*.zip
+          path: releases/Godot-Vita-4.8-stable-macOS.zip
 
   build_macos_editor:
     runs-on: macos-latest
@@ -128,10 +126,7 @@ jobs:
         with:
           if-no-files-found: error
           name: macos-editor
-          path: |
-            *.zip
-            bin/*.zip
-
+          path: releases/Godot-Vita-4.8-stable-macOS.zip
 
   build_release_template:
     runs-on: ubuntu-latest
