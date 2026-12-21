@@ -164,8 +164,14 @@ jobs:
       - name: Build Release Template
         run: |
           chmod +x platform/vita/tools/build_release_template.sh
+
+          test -f "$VITAGL_ROOT/libvitaGL.a"
+          test -f "$VITAGL_ROOT/source/vitaGL.h"
+
           platform/vita/tools/build_release_template.sh \
-            "$RUNNER_TEMP/vitagl/libvitaGL.a"
+            "$VITAGL_ROOT/libvitaGL.a" \
+            "$GITHUB_WORKSPACE/bin" \
+            "github-${GITHUB_RUN_NUMBER}"
 
       - name: Upload Release Template artifact
         uses: actions/upload-artifact@v7.0.2
