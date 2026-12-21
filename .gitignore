@@ -418,7 +418,7 @@ platform/vita/loader/*.vpk
 platform/vita/loader/libgodot.so
 
 # godot4-vita: drop upstream Godot CI workflows (need 'workflow' token scope)
-.github/workflows/
+# .github/workflows/
 
 # Vita native probe / CMake intermediates (rebuildable)
 platform/vita/tools/**/build-*/

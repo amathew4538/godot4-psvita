@@ -41,9 +41,12 @@ for filename in top_level_candidates:
     if candidate.exists():
         entries.append(candidate)
 
-app_dir = source / args.app_bundle if args.app_bundle else None
-if app_dir and app_dir.exists():
-    for root_str, dirs, files in os.walk(app_dir, followlinks=False):
+
+def collect_tree(base_dir: Path, keep_godot_cache: bool = False) -> list[Path]:
+    collected: list[Path] = []
+    if not base_dir.exists():
+        return collected
+    for root_str, dirs, files in os.walk(base_dir, followlinks=False):
         root_path = Path(root_str)
         dirs[:] = [
             d
@@ -51,37 +54,35 @@ if app_dir and app_dir.exists():
             if d != "__MACOSX"
             and not d.startswith(".previous-")
             and not d.startswith(".partial-")
+            and (keep_godot_cache or d != ".godot")
         ]
         for d in list(dirs):
             d_path = root_path / d
             if d_path.is_symlink():
-                entries.append(d_path)
+                collected.append(d_path)
                 dirs.remove(d)
-        for filename in files:
-            if filename == ".DS_Store":
+        for filename_in_array in files:
+            if filename_in_array == ".DS_Store":
                 continue
-            if ".previous-" in filename or ".partial-" in filename:
+            if ".previous-" in filename_in_array or ".partial-" in filename_in_array:
                 continue
-            entries.append(root_path / filename)
+            file_path = root_path / filename_in_array
+            if not keep_godot_cache and (
+                ".godot" in file_path.parts or file_path.suffix in (".import", ".uid")
+            ):
+                continue
+            collected.append(file_path)
+    return collected
+
+
+app_dir = source / args.app_bundle if args.app_bundle else None
+if app_dir and app_dir.exists():
+    entries.extend(collect_tree(app_dir, keep_godot_cache=True))
 
 for directory in ("vita", "Exemplo", "Exports"):
-    dir_path = source / directory
-    if not dir_path.exists():
-        continue
-    for path in dir_path.rglob("*"):
-        if path.is_symlink():
-            continue
-        if not path.is_file():
-            continue
-        if path.name == ".DS_Store":
-            continue
-        if any(".previous-" in part or ".partial-" in part for part in path.parts):
-            continue
-        if directory != "Exports" and (
-            ".godot" in path.parts or path.suffix in (".import", ".uid")
-        ):
-            continue
-        entries.append(path)
+    entries.extend(collect_tree(source / directory, keep_godot_cache=(directory == "Exports")))
+
+entries.extend(collect_tree(source / "GodotSharp", keep_godot_cache=True))
 
 unique_entries = sorted(set(entries), key=lambda p: p.relative_to(source).as_posix())
 

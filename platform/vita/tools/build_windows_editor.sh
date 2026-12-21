@@ -60,8 +60,26 @@ if is_true "$USE_MONO"; then
 
 	./modules/mono/build_scripts/build_assemblies.py --godot-output-dir=./bin
 else
+	scons platform=windows target=editor \
+		arch=x86_64 optimize=size debug_symbols=no \
+		vulkan=yes d3d12=yes opengl3=yes lto=none \
+		"-j${JOBS}"
 fi
 
-mkdir -p "$SOURCE/../editor-vita-integrado"
-cp bin/godot.windows.editor.x86_64.exe "$SOURCE/../editor-vita-integrado/Godot4Vita.exe"
-cp -r bin/GodotSharp/ "$SOURCE/../editor-vita-integrado/GodotSharp/"
+OUT_DIR="$SOURCE/../editor-vita-integrado"
+mkdir -p "$OUT_DIR"
+
+if is_true "$USE_MONO"; then
+	cp "$MONO_BIN" "$OUT_DIR/Godot4Vita.exe"
+	cp -r bin/GodotSharp/. "$OUT_DIR/GodotSharp/"
+else
+	cp bin/godot.windows.editor.x86_64.exe "$OUT_DIR/Godot4Vita.exe"
+fi
+
+if is_true "$USE_MONO"; then
+	cp -r bin/GodotSharp/. "$SOURCE/../editor-vita-integrado/GodotSharp/"
+fi
+
+if [ -d "$SDK_DIR" ]; then
+	cp -r "$SDK_DIR/." "$OUT_DIR/"
+fi

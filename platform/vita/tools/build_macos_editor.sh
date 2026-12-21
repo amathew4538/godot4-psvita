@@ -94,5 +94,9 @@ fi
 
 rm -rf "$OUT_DIR/Godot4Vita.app"
 cp -R "$APP_CANDIDATE" "$OUT_DIR/Godot4Vita.app"
+
+if [ -d "$SDK_DIR" ]; then
 cp -R "$SDK_DIR/." "$OUT_DIR/Godot4Vita.app/Contents/MacOS"
+fi
+
 echo "Built macOS app bundle at: $OUT_DIR/Godot4Vita.app"
