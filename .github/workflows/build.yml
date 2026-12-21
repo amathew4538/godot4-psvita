@@ -125,7 +125,7 @@ jobs:
       - name: Install Python and SCons
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 scons cmake zip
+          apt-get install -y --no-install-recommends python3 scons cmake zip unzip
           python3 -m SCons --version
 
       - name: Set up .NET
