@@ -69,4 +69,3 @@ doesn't run truly headless here). More importantly, Vita3K reimplements GXM and
 does not faithfully reproduce VitaGL's on-device Cg shader compilation, so its
 result would not be authoritative for the decisive shader question. Test on real
 hardware.
-```

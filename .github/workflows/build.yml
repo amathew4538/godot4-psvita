@@ -34,6 +34,11 @@ jobs:
           token: ${{ secrets.STEAMWORKS_SDK }}
           path: modules/godotsteam/sdk
 
+      - name: Copy Steamworks Libraries
+        run: |
+          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.dll sdk/
+          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.lib sdk/
+
       - name: Install MinGW-w64
         run: |
           sudo apt-get update
@@ -44,12 +49,16 @@ jobs:
           sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
 
-      - name: Build, package, and archive Windows Editor
+      - name: Build Windows Editor
         run: |
           chmod +x platform/vita/tools/build_windows_editor.sh
           USE_MONO=yes platform/vita/tools/build_windows_editor.sh
-          python platform/vita/tools/package_windows_editor.py
-          python platform/vita/tools/archive_windows_editor.py
+
+      - name: Package Windows Editor
+        run: python platform/vita/tools/package_windows_editor.py
+
+      - name: Archive Windows Editor
+        run: python platform/vita/tools/archive_windows_editor.py
 
       - name: Upload Windows Editor artifact
         uses: actions/upload-artifact@v7.0.2
@@ -99,12 +108,20 @@ jobs:
           token: ${{ secrets.STEAMWORKS_SDK }}
           path: modules/godotsteam/sdk
 
-      - name: Build, package, and archive macOS Editor
+      - name: Copy Steamworks Libraries
+        run: |
+          cp modules/godotsteam/sdk/redistributable_bin/osx/libsteam_api.dylib sdk/
+
+      - name: Build macOS Editor
         run: |
           chmod +x platform/vita/tools/build_macos_editor.sh
           USE_MONO=yes platform/vita/tools/build_macos_editor.sh
-          python platform/vita/tools/package_macos_editor.py
-          python platform/vita/tools/archive_macos_editor.py
+
+      - name: Package macOS Editor
+        run: python platform/vita/tools/package_macos_editor.py
+
+      - name: Archive macOS Editor
+        run: python platform/vita/tools/archive_macos_editor.py
 
       - name: Upload macOS Editor artifact
         uses: actions/upload-artifact@v7.0.2
@@ -150,6 +167,12 @@ jobs:
           repository: amathew4538/steamworks-sdk
           token: ${{ secrets.STEAMWORKS_SDK }}
           path: modules/godotsteam/sdk
+
+      - name: Copy Steamworks Libraries
+        run: |
+          cp modules/godotsteam/sdk/redistributable_bin/osx/libsteam_api.dylib sdk/
+          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.dll sdk/
+          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.lib sdk/
 
       - name: Download VitaGL
         run: |

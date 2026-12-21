@@ -25,6 +25,8 @@ files = [
         "AUTHORS.md",
         "_sc_",
         "validation.json",
+        "steam_api64.dll",
+        "steam_api64.lib",
     )
     if (source / n).is_file()
 ]
@@ -58,6 +60,8 @@ with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as
 with zipfile.ZipFile(destination) as archive:
     assert archive.testzip() is None
     assert not any("editor_data/" in n or "/Exemplo/.godot/" in n for n in archive.namelist())
+    assert name + "/steam_api64.dll" in archive.namelist()
+    assert name + "/steam_api64.lib" in archive.namelist()
 
 digest = hashlib.sha256(destination.read_bytes()).hexdigest()
 destination.with_suffix(".zip.sha256").write_text(digest + "  " + destination.name + "\n")

@@ -5,15 +5,15 @@ Run the SCons vita_shared target first. This tool never falls back to the old
 loader/libgodot.so and never edits the input binary or VitaGL installation.
 """
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import struct
 import subprocess
 import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
 
 from verify_runtime import verify
 

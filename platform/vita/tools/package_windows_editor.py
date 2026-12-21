@@ -1,7 +1,7 @@
 """Assemble the portable editor support files beside Godot-Vita.exe."""
-from pathlib import Path
 import re
 import shutil
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "godot4-psvita/platform/vita/editor/addons/psvita"
@@ -16,8 +16,10 @@ for name in ("platform.gd", "defaults_inspector.gd", "trophy_tools.gd", "trophy_
                   lambda m: 'OS.get_executable_path().get_base_dir().path_join("vita/' + m[1] + '")', text)
     # Native defaults are resolved beside the exe each time, keeping presets portable.
     if name == "defaults_inspector.gd":
-        text = text.replace("Preenche Release, Icon, Background e Startup com o template e as imagens padrão incluídas.",
-                            "Restaura os padrões incluídos no editor. Campos vazios usam esses arquivos automaticamente.")
+        text = text.replace(
+            "Populate Release, Icon, Background, and Startup using the provided template and default images.",
+            "Restores the defaults included in the editor. Empty fields automatically use these files.",
+        )
         text = text.replace('preset.set("custom_template/release", VitaPlatform.TEMPLATE)',
                             'preset.set("custom_template/release", "")')
         text = text.replace('preset.set(key, VitaPlatform.default_asset_path(key))', 'preset.set(key, "")')
