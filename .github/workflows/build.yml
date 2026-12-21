@@ -58,21 +58,15 @@ jobs:
         run: |
           MAC_WORK="${VITA_EDITOR_BUILD_DIR:-/tmp/godot-vita-macos-editor}"
 
-          cd "$MAC_WORK"
+          test -f "$MAC_WORK/bin/GodotSharp/Api/Debug/GodotSharp.dll"
+          test -d "$MAC_WORK/bin/GodotSharp/Tools"
 
-          MONO_EDITOR="$(find bin -maxdepth 1 -type f \
-            -name 'godot.macos.editor.*.mono' -print -quit)"
-
-          test -n "$MONO_EDITOR"
-
-          "$MONO_EDITOR" --headless \
-            --generate-mono-glue modules/mono/glue
+          dotnet msbuild "$MAC_WORK/modules/mono/editor/GodotTools/GodotTools.sln" \
+            /restore /t:Build /p:Configuration=Release /p:GodotPlatform=windows
 
           mkdir -p "$RUNNER_TEMP/windows-godotsharp"
-
-          python3 modules/mono/build_scripts/build_assemblies.py \
-            --godot-output-dir="$RUNNER_TEMP/windows-godotsharp" \
-            --godot-platform=windows
+          cp -R "$MAC_WORK/bin/GodotSharp" \
+            "$RUNNER_TEMP/windows-godotsharp/GodotSharp"
 
           test -d "$RUNNER_TEMP/windows-godotsharp/GodotSharp/Api"
           test -d "$RUNNER_TEMP/windows-godotsharp/GodotSharp/Tools"
