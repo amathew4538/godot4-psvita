@@ -81,6 +81,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Install Vulkan SDK
+        run: |
+          if ! command -v jq >/dev/null 2>&1; then
+            brew install jq
+          fi
+          python3 misc/scripts/install_vulkan_sdk_macos.sh
+
       - name: Check out Steamworks SDK
         uses: actions/checkout@v7.0.1
         with:
@@ -114,13 +121,11 @@ jobs:
         with:
           submodules: 'recursive'
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
-
-      - name: Install SCons
-        run: python -m pip install scons
+      - name: Install Python and SCons
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 scons cmake zip
+          python3 -m SCons --version
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -134,10 +139,21 @@ jobs:
           token: ${{ secrets.STEAMWORKS_SDK }}
           path: modules/godotsteam/sdk
 
+      - name: Download VitaGL
+        run: |
+          mkdir -p "$RUNNER_TEMP/vitagl"
+
+          curl -fL --retry 3 \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/vitagl-v1.0.0/libvitaGL.a" \
+            -o "$RUNNER_TEMP/vitagl/libvitaGL.a"
+
+          test -s "$RUNNER_TEMP/vitagl/libvitaGL.a"
+
       - name: Build Release Template
         run: |
           chmod +x platform/vita/tools/build_release_template.sh
-          USE_MONO=yes platform/vita/tools/build_release_template.sh
+          platform/vita/tools/build_release_template.sh \
+            "$RUNNER_TEMP/vitagl/libvitaGL.a"
 
       - name: Upload Release Template artifact
         uses: actions/upload-artifact@v7.0.2

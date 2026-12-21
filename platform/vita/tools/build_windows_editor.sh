@@ -42,7 +42,7 @@ export BUILD_NAME=vita_editor
 if is_true "$USE_MONO"; then
 	scons platform=windows target=editor \
 		arch=x86_64 optimize=size debug_symbols=no \
-		vulkan=yes d3d12=yes opengl3=yes lto=none \
+		vulkan=no d3d12=no opengl3=yes lto=none \
 		module_mono_enabled=yes \
 		"-j${JOBS}"
 
@@ -62,7 +62,7 @@ if is_true "$USE_MONO"; then
 else
 	scons platform=windows target=editor \
 		arch=x86_64 optimize=size debug_symbols=no \
-		vulkan=yes d3d12=yes opengl3=yes lto=none \
+		vulkan=no d3d12=no opengl3=yes lto=none \
 		"-j${JOBS}"
 fi
 
