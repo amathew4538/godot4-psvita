@@ -89,6 +89,9 @@ jobs:
 
           bash misc/scripts/install_vulkan_sdk_macos.sh
 
+      - name: Install MoltenVK
+        run: brew install molten-vk
+
       - name: Check out Steamworks SDK
         uses: actions/checkout@v7.0.1
         with:
