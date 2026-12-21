@@ -5,6 +5,8 @@ SOURCE="$(cd "$(dirname "$0")/../../.." && pwd)"
 WORK="${VITA_EDITOR_BUILD_DIR:-/tmp/godot-vita-macos-editor}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu)}"
 SDK_DIR="${SDK_DIR:-$SOURCE/sdk}"
+VULKAN_SDK_PATH="${VULKAN_SDK_PATH:-$(find "$HOME/VulkanSDK" \
+    -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)}"
 
 USE_MONO="${USE_MONO:-false}"
 
@@ -52,6 +54,7 @@ if is_true "$USE_MONO"; then
 		optimize=size debug_symbols=no \
 		vulkan=yes opengl3=yes lto=none \
 		module_mono_enabled=yes \
+		"vulkan_sdk_path=${VULKAN_SDK_PATH}" \
 		"-j${JOBS}"
 
 	cp -R "$SDK_DIR/." "$WORK/bin"
@@ -73,12 +76,14 @@ if is_true "$USE_MONO"; then
 		vulkan=yes opengl3=yes lto=none \
 		module_mono_enabled=yes \
 		generate_bundle=yes \
+		"vulkan_sdk_path=${VULKAN_SDK_PATH}" \
 		"-j${JOBS}"
 else
 	scons platform=macos target=editor "arch=${ARCH}" \
 		optimize=size debug_symbols=no \
 		vulkan=yes opengl3=yes lto=none \
 		generate_bundle=yes \
+		"vulkan_sdk_path=${VULKAN_SDK_PATH}" \
 		"-j${JOBS}"
 fi
 

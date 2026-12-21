@@ -6,10 +6,10 @@ Game files are deliberately excluded; the editor exports its current project.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import struct
 import zipfile
 import zlib
+from pathlib import Path
 
 
 def png(width, height):

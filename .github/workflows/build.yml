@@ -145,10 +145,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/vitagl"
 
           curl -fL --retry 3 \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/vitagl-v1.0.0/libvitaGL.a" \
-            -o "$RUNNER_TEMP/vitagl/libvitaGL.a"
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/vitagl-v1.0.0/vitagl-v1.0.0.zip" \
+            -o "$RUNNER_TEMP/vitagl/vitagl.zip"
 
-          test -s "$RUNNER_TEMP/vitagl/libvitaGL.a"
+          unzip -q "$RUNNER_TEMP/vitagl/vitagl.zip" \
+            -d "$RUNNER_TEMP/vitagl/unpacked"
+
+          LIB_PATH="$(find "$RUNNER_TEMP/vitagl/unpacked" -name libvitaGL.a -type f -print -quit)"
+
+          test -n "$LIB_PATH"
+
+          VITAGL_ROOT="$(dirname "$LIB_PATH")"
+
+          test -f "$VITAGL_ROOT/source/vitaGL.h"
+
+          echo "VITAGL_ROOT=$VITAGL_ROOT" >> "$GITHUB_ENV"
 
       - name: Build Release Template
         run: |
@@ -159,11 +170,9 @@ jobs:
       - name: Upload Release Template artifact
         uses: actions/upload-artifact@v7.0.2
         with:
-          if-no-files-found: error
           name: release-template
-          path: |
-            *.zip
-            bin/*.zip
+          path: bin/vita_release.zip
+          if-no-files-found: error
 
   release:
     needs: [build_windows_editor, build_macos_editor, build_release_template]
