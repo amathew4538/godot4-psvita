@@ -19,6 +19,16 @@ is_true() {
     esac
 }
 
+run_scons() {
+    if [ -n "${SCONS_CACHE_PATH:-}" ]; then
+        command scons "$@" \
+            "cache_path=$SCONS_CACHE_PATH" \
+            "cache_limit=${SCONS_CACHE_LIMIT:-3}"
+    else
+        command scons "$@"
+    fi
+}
+
 if is_true "$USE_MONO"; then
     echo "Mono enabled"
 else
@@ -45,7 +55,7 @@ export BUILD_NAME=vita_editor
 GODOTSHARP_SOURCE=""
 
 if is_true "$USE_MONO"; then
-    scons platform=windows target=editor \
+    run_scons platform=windows target=editor \
         arch=x86_64 optimize=size debug_symbols=no \
         vulkan=no d3d12=no opengl3=yes lto=none \
         module_mono_enabled=yes \
@@ -89,7 +99,7 @@ if is_true "$USE_MONO"; then
     fi
 
 else
-    scons platform=windows target=editor \
+    run_scons platform=windows target=editor \
         arch=x86_64 optimize=size debug_symbols=no \
         vulkan=no d3d12=no opengl3=yes lto=none \
         "-j${JOBS}"

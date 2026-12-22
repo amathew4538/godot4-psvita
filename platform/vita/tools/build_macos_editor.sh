@@ -19,6 +19,16 @@ is_true() {
 	esac
 }
 
+run_scons() {
+	if [ -n "${SCONS_CACHE_PATH:-}" ]; then
+		command scons "$@" \
+			"cache_path=$SCONS_CACHE_PATH" \
+			"cache_limit=${SCONS_CACHE_LIMIT:-3}"
+	else
+		command scons "$@"
+	fi
+}
+
 if is_true "$USE_MONO"; then
   	echo "Mono enabled"
 else
@@ -50,7 +60,7 @@ export GODOT_VERSION_STATUS=stable
 export BUILD_NAME=vita_editor
 
 if is_true "$USE_MONO"; then
-	scons platform=macos target=editor "arch=${ARCH}" \
+	run_scons platform=macos target=editor "arch=${ARCH}" \
 		optimize=size debug_symbols=no \
 		vulkan=yes opengl3=yes lto=none \
 		module_mono_enabled=yes \
@@ -71,7 +81,7 @@ if is_true "$USE_MONO"; then
 
 	./modules/mono/build_scripts/build_assemblies.py --godot-output-dir=./bin
 
-	scons platform=macos target=editor "arch=${ARCH}" \
+	run_scons platform=macos target=editor "arch=${ARCH}" \
 		optimize=size debug_symbols=no \
 		vulkan=yes opengl3=yes lto=none \
 		module_mono_enabled=yes \
@@ -79,7 +89,7 @@ if is_true "$USE_MONO"; then
 		"vulkan_sdk_path=${VULKAN_SDK_PATH}" \
 		"-j${JOBS}"
 else
-	scons platform=macos target=editor "arch=${ARCH}" \
+	run_scons platform=macos target=editor "arch=${ARCH}" \
 		optimize=size debug_symbols=no \
 		vulkan=yes opengl3=yes lto=none \
 		generate_bundle=yes \

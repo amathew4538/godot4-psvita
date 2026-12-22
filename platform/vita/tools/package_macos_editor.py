@@ -1,5 +1,6 @@
 """Assemble portable macOS editor support files beside Godot4Vita.app."""
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -55,9 +56,16 @@ if icon_src.exists():
     shutil.copy2(icon_src, SUPPORT / "iconGodotPSV.png")
 
 (SUPPORT / "templates").mkdir(exist_ok=True)
-template_src = ROOT / "editor-vita/ProjetoVita/addons/psvita/templates/vita_release.zip"
+template_override = os.environ.get("VITA_RELEASE_TEMPLATE")
+template_src = (
+    Path(template_override)
+    if template_override
+    else ROOT / "editor-vita/ProjetoVita/addons/psvita/templates/vita_release.zip"
+)
 if template_src.exists():
     shutil.copy2(template_src, SUPPORT / "templates/vita_release.zip")
+elif template_override:
+    raise FileNotFoundError(f"Vita release template not found: {template_src}")
 
 for source, destination in (
     ("LICENSE.txt", "LICENSE-Godot.txt"),
