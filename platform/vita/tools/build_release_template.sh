@@ -15,6 +15,16 @@ is_true() {
 	esac
 }
 
+run_scons() {
+    if [ -n "${SCONS_CACHE_PATH:-}" ]; then
+        python3 -m SCons "$@" \
+            "cache_path=$SCONS_CACHE_PATH" \
+            "cache_limit=${SCONS_CACHE_LIMIT:-3}"
+    else
+        python3 -m SCons "$@"
+    fi
+}
+
 if is_true "$USE_MONO"; then
   	echo "Mono enabled"
 else
@@ -81,11 +91,11 @@ mkdir -p "$work"
 cd "$engine"
 
 if is_true "$USE_MONO"; then
-	python3 -m SCons platform=vita arch=arm32 target=template_release optimize=size \
+	run_scons platform=vita arch=arm32 target=template_release optimize=size \
 		module_mono_enabled=yes disable_path_overrides=no vita_shared=yes \
 		vita_gxm3d=yes vita_gl_root="$vitagl" -j"$jobs"
 else
-	python3 -m SCons platform=vita arch=arm32 target=template_release optimize=size \
+	run_scons platform=vita arch=arm32 target=template_release optimize=size \
 		disable_path_overrides=no vita_shared=yes vita_gxm3d=yes vita_gl_root="$vitagl" -j"$jobs"
 fi
 

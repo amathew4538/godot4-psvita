@@ -1,4 +1,5 @@
 """Assemble the portable editor support files beside Godot-Vita.exe."""
+import os
 import re
 import shutil
 from pathlib import Path
@@ -28,8 +29,13 @@ for name in ("defaults", "previews"):
     shutil.copytree(SOURCE / name, SUPPORT / name, dirs_exist_ok=True)
 shutil.copy2(SOURCE / "iconGodotPSV.png", SUPPORT / "iconGodotPSV.png")
 (SUPPORT / "templates").mkdir(exist_ok=True)
-shutil.copy2(ROOT / "editor-vita/ProjetoVita/addons/psvita/templates/vita_release.zip",
-             SUPPORT / "templates/vita_release.zip")
+template_override = os.environ.get("VITA_RELEASE_TEMPLATE")
+template_src = (
+    Path(template_override)
+    if template_override
+    else ROOT / "editor-vita/ProjetoVita/addons/psvita/templates/vita_release.zip"
+)
+shutil.copy2(template_src, SUPPORT / "templates/vita_release.zip")
 for source, destination in (("LICENSE.txt", "LICENSE-Godot.txt"), ("COPYRIGHT.txt", "COPYRIGHT.txt"), ("AUTHORS.md", "AUTHORS.md")):
     shutil.copy2(ROOT / "godot4-psvita" / source, OUT / destination)
 (OUT / "_sc_").touch()

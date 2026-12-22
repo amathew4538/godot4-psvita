@@ -22,6 +22,14 @@ jobs:
       - name: Install SCons
         run: python -m pip install scons
 
+      - name: Cache macOS SCons outputs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scons-cache
+          key: scons-macos-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            scons-macos-${{ runner.os }}-
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -53,6 +61,8 @@ jobs:
         run: |
           chmod +x platform/vita/tools/build_macos_editor.sh
           USE_MONO=yes platform/vita/tools/build_macos_editor.sh
+        env:
+          SCONS_CACHE_PATH: ${{ runner.temp }}/scons-cache
 
       - name: Build Windows GodotSharp
         run: |
@@ -82,18 +92,15 @@ jobs:
           path: GodotSharp-Windows.zip
           if-no-files-found: error
 
-      - name: Package macOS Editor
-        run: python platform/vita/tools/package_macos_editor.py
+      - name: Archive macOS editor build outputs
+        run: tar -C "$GITHUB_WORKSPACE/../editor-vita-integrado-macos" -cf "$GITHUB_WORKSPACE/macos-editor-build.tar" .
 
-      - name: Archive macOS Editor
-        run: python platform/vita/tools/archive_macos_editor.py
-
-      - name: Upload macOS Editor artifact
+      - name: Upload macOS editor build outputs
         uses: actions/upload-artifact@v7.0.2
         with:
-          if-no-files-found: error
-          name: macos-editor
-          path: releases/Godot-Vita-4.8-stable-macOS.zip
+          name: macos-editor-build
+          path: macos-editor-build.tar
+          compression-level: 0
 
   build_windows_editor:
     needs: build_macos_editor
@@ -111,6 +118,14 @@ jobs:
 
       - name: Install SCons
         run: python -m pip install scons
+
+      - name: Cache Windows SCons outputs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scons-cache
+          key: scons-windows-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            scons-windows-${{ runner.os }}-
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -162,19 +177,18 @@ jobs:
         run: |
           chmod +x platform/vita/tools/build_windows_editor.sh
           USE_MONO=yes COMPILE_MONO=no platform/vita/tools/build_windows_editor.sh
+        env:
+          SCONS_CACHE_PATH: ${{ runner.temp }}/scons-cache
 
-      - name: Package Windows Editor
-        run: python platform/vita/tools/package_windows_editor.py
+      - name: Archive Windows editor build outputs
+        run: tar -C "$GITHUB_WORKSPACE/../editor-vita-integrado" -cf "$GITHUB_WORKSPACE/windows-editor-build.tar" .
 
-      - name: Archive Windows Editor
-        run: python platform/vita/tools/archive_windows_editor.py
-
-      - name: Upload Windows Editor artifact
+      - name: Upload Windows editor build outputs
         uses: actions/upload-artifact@v7.0.2
         with:
-          if-no-files-found: error
-          name: windows-editor
-          path: releases/Godot-Vita-4.8-stable-Windows-x64.zip
+          name: windows-editor-build
+          path: windows-editor-build.tar
+          compression-level: 0
 
 
   build_release_template:
@@ -204,6 +218,14 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Vita SCons outputs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/scons-cache
+          key: scons-vita-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            scons-vita-${{ runner.os }}-
 
       - name: Check out Steamworks SDK
         uses: actions/checkout@v7.0.1
@@ -250,6 +272,8 @@ jobs:
             "$VITAGL_ROOT/libvitaGL.a" \
             "$GITHUB_WORKSPACE/bin" \
             "github-${GITHUB_RUN_NUMBER}"
+        env:
+          SCONS_CACHE_PATH: ${{ runner.temp }}/scons-cache
 
       - name: Upload Release Template artifact
         uses: actions/upload-artifact@v7.0.2
@@ -258,19 +282,96 @@ jobs:
           path: bin/vita_release.zip
           if-no-files-found: error
 
-  release:
-    needs: [build_windows_editor, build_macos_editor, build_release_template]
+  package_editors:
+    needs: [build_macos_editor, build_windows_editor, build_release_template]
     runs-on: ubuntu-latest
     steps:
-      - name: Download all artifacts
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Download macOS editor build
         uses: actions/download-artifact@v8.0.2
         with:
-          path: ./artifacts
+          name: macos-editor-build
+          path: ${{ runner.temp }}/macos-editor-build
+
+      - name: Download Windows editor build
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: windows-editor-build
+          path: ${{ runner.temp }}/windows-editor-build
+
+      - name: Download Vita release template
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-template
+          path: ${{ runner.temp }}/release-template
+
+      - name: Assemble editor packages
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/../editor-vita-integrado-macos"
+          mkdir -p "$GITHUB_WORKSPACE/../editor-vita-integrado"
+
+          tar -xf "$RUNNER_TEMP/macos-editor-build/macos-editor-build.tar" \
+            -C "$GITHUB_WORKSPACE/../editor-vita-integrado-macos"
+          tar -xf "$RUNNER_TEMP/windows-editor-build/windows-editor-build.tar" \
+            -C "$GITHUB_WORKSPACE/../editor-vita-integrado"
+
+          test -f "$RUNNER_TEMP/release-template/vita_release.zip"
+
+          VITA_RELEASE_TEMPLATE="$RUNNER_TEMP/release-template/vita_release.zip" \
+            python3 platform/vita/tools/package_macos_editor.py
+          test -f "$GITHUB_WORKSPACE/../editor-vita-integrado-macos/vita/templates/vita_release.zip"
+          python3 platform/vita/tools/archive_macos_editor.py
+
+          VITA_RELEASE_TEMPLATE="$RUNNER_TEMP/release-template/vita_release.zip" \
+            python3 platform/vita/tools/package_windows_editor.py
+          test -f "$GITHUB_WORKSPACE/../editor-vita-integrado/vita/templates/vita_release.zip"
+          python3 platform/vita/tools/archive_windows_editor.py
+
+      - name: Upload macOS Editor artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: macos-editor
+          path: releases/Godot-Vita-4.8-stable-macOS.zip
+          if-no-files-found: error
+
+      - name: Upload Windows Editor artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-editor
+          path: releases/Godot-Vita-4.8-stable-Windows-x64.zip
+          if-no-files-found: error
+
+  release:
+    needs: package_editors
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download macOS Editor
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: macos-editor
+          path: ./artifacts/macos-editor
+
+      - name: Download Windows Editor
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: windows-editor
+          path: ./artifacts/windows-editor
+
+      - name: Download Vita release template
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-template
+          path: ./artifacts/release-template
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Godot Vita Build
-          files: ./artifacts/**/*.zip
+          files: |
+            ./artifacts/macos-editor/Godot-Vita-4.8-stable-macOS.zip
+            ./artifacts/windows-editor/Godot-Vita-4.8-stable-Windows-x64.zip
+            ./artifacts/release-template/vita_release.zip
           generate_release_notes: true
