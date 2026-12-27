@@ -63,6 +63,7 @@ private:
 	};
 	Vector<ExtraFile> extra_files;
 	bool skipped = false;
+	HashSet<String> export_paths;
 
 	Vector<String> apple_embedded_platform_frameworks;
 	Vector<String> apple_embedded_platform_embedded_frameworks;
@@ -90,6 +91,7 @@ private:
 		apple_embedded_platform_cpp_code = "";
 		apple_embedded_platform_spm_packages.clear();
 		macos_plugin_files.clear();
+		export_paths.clear();
 	}
 
 	// Export
@@ -105,6 +107,8 @@ protected:
 	void set_export_preset(const Ref<EditorExportPreset> &p_preset);
 	Ref<EditorExportPreset> get_export_preset() const;
 	Ref<EditorExportPlatform> get_export_platform() const;
+	// The files the export holds, as the preset selects and filters them; set before _begin_customize_resources.
+	const HashSet<String> &get_export_paths() const { return export_paths; }
 
 	void add_file(const String &p_path, const Vector<uint8_t> &p_file, bool p_remap);
 	void add_shared_object(const String &p_path, const Vector<String> &tags, const String &p_target = String());
