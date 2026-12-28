@@ -7,6 +7,9 @@
 #include "editor/plugins/editor_plugin.h"
 
 class Button;
+class CheckBox;
+class Control;
+class GridContainer;
 class LineEdit;
 class OptionButton;
 class SpinBox;
@@ -16,16 +19,36 @@ class VBoxContainer;
 class GritBuildPanel : public EditorPlugin {
 	GDCLASS(GritBuildPanel, EditorPlugin)
 
+	enum Stage {
+		STAGE_IDLE,
+		STAGE_EXPORT, // Generates the C++.
+		STAGE_BUILD,
+		STAGE_STRIP, // Vita only.
+		STAGE_PACKAGE, // Vita only: export again with the new runtime.
+	};
+
 	VBoxContainer *panel = nullptr;
 
 	LineEdit *source_engine_path = nullptr;
 	LineEdit *vitasdk_path = nullptr;
 	LineEdit *vitagl_path = nullptr;
+	LineEdit *preset_name = nullptr;
+	LineEdit *output_dir = nullptr;
 
-	OptionButton *platform = nullptr;
 	OptionButton *target = nullptr;
-
+	CheckBox *encrypt = nullptr;
 	SpinBox *jobs = nullptr;
+
+	// Settings captured when a build starts, so edits during a build have no effect.
+	Stage stage = STAGE_IDLE;
+	bool vita = false;
+	bool gxm3d = false;
+	bool key_set = false;
+	String preset;
+	String engine;
+	String output;
+	String template_zip;
+	List<String> scons_args;
 
 	Button *build_button = nullptr;
 	Button *cancel_button = nullptr;
@@ -39,6 +62,12 @@ class GritBuildPanel : public EditorPlugin {
 	void _on_build_pressed();
 	void _on_cancel_pressed();
 
+	void _add_row(GridContainer *p_grid, const String &p_label, Control *p_control);
+	bool _run(const String &p_program, const List<String> &p_args);
+	bool _run_export();
+	void _advance(int p_exit_code);
+	bool _setup_encryption();
+	bool _patch_template(const String &p_runtime);
 	void _append_log(const String &p_text);
 	void _drain_pipe(const Ref<FileAccess> &p_pipe, const String &p_prefix);
 	void _poll_build();

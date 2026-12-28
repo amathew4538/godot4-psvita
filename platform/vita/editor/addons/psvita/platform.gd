@@ -149,7 +149,7 @@ func _has_valid_project_configuration(preset: EditorExportPreset) -> bool:
 		error = _t("Set the viewport to 960 x 544 for the current Vita renderer.")
 	elif preset.get_project_setting("threading/worker_pool/max_threads") not in [1, 2]:
 		error = _t("Set Threading / Worker Pool / Max Threads to 2 for Vita.")
-	elif preset.get_encrypt_pck() or preset.get_encrypt_directory():
+	elif (preset.get_encrypt_pck() or preset.get_encrypt_directory()) and str(preset.get("custom_template/release")).is_empty():
 		error = _t("Encrypted resources are not supported by this Vita template.")
 	elif preset.get_script_export_mode() != 0:
 		error = _t("Select Script export mode: Text (development runtime compatibility).")
