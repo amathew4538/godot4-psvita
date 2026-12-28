@@ -59,7 +59,7 @@ public:
 		if (trophy_script.is_valid() && trophy_script->can_instantiate()) {
 			trophy_panel = memnew(VBoxContainer);
 			trophy_panel->set_script(trophy_script);
-			add_control_to_bottom_panel(trophy_panel, String::utf8("Trof\xc3\xa9us PS Vita"));
+			add_control_to_bottom_panel(trophy_panel, TTR("PS Vita Trophies"));
 		}
 	}
 

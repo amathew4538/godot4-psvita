@@ -8,9 +8,13 @@
 
 #ifdef TOOLS_ENABLED
 #include "compiler/grit_recording_code_generator.h"
-#include "editor/grit_export_plugin.h"
 
+#include "editor/grit_export_plugin.h"
+#include "editor/grit_build_panel.h"
+
+#include "editor/plugins/editor_plugin.h"
 #include "core/config/project_settings.h"
+#include "core/object/class_db.h"
 #include "editor/editor_node.h"
 #include "editor/export/editor_export.h"
 #endif
@@ -38,6 +42,14 @@ static void grit_editor_init() {
 #endif
 
 void initialize_grit_module(ModuleInitializationLevel p_level) {
+#ifdef TOOLS_ENABLED
+    if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+        GDREGISTER_INTERNAL_CLASS(GritBuildPanel);
+        EditorPlugins::add_by_type<GritBuildPanel>();
+        return;
+    }
+#endif
+
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SERVERS) {
 		return;
 	}

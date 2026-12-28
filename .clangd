@@ -7,6 +7,8 @@
 CompileFlags:
   Add:
     # Some thirdparty includes seem to require a high -ferror-limit to pass checks.
+    - -DTOOLS_ENABLED
+    - -DMACOS_ENABLED
     - -ferror-limit=100
 
 Diagnostics:
