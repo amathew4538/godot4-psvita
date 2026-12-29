@@ -8,6 +8,7 @@
 
 class Button;
 class CheckBox;
+class EditorFileDialog;
 class Control;
 class GridContainer;
 class LineEdit;
@@ -24,7 +25,7 @@ class GritBuildPanel : public EditorPlugin {
 		STAGE_EXPORT, // Generates the C++.
 		STAGE_BUILD,
 		STAGE_STRIP, // Vita only.
-		STAGE_PACKAGE, // Vita only: export again with the new runtime.
+		STAGE_PACKAGE, // Vita and macOS: export again with the new template.
 	};
 
 	VBoxContainer *panel = nullptr;
@@ -32,7 +33,9 @@ class GritBuildPanel : public EditorPlugin {
 	LineEdit *source_engine_path = nullptr;
 	LineEdit *vitasdk_path = nullptr;
 	LineEdit *vitagl_path = nullptr;
-	LineEdit *preset_name = nullptr;
+	OptionButton *preset_list = nullptr;
+	EditorFileDialog *folder_dialog = nullptr;
+	LineEdit *browse_target = nullptr;
 	LineEdit *output_dir = nullptr;
 
 	OptionButton *target = nullptr;
@@ -42,6 +45,9 @@ class GritBuildPanel : public EditorPlugin {
 	// Settings captured when a build starts, so edits during a build have no effect.
 	Stage stage = STAGE_IDLE;
 	bool vita = false;
+	bool macos = false;
+	bool debug = false;
+	List<String> mac_archs; // Architectures still to build.
 	bool gxm3d = false;
 	bool key_set = false;
 	String preset;
@@ -64,7 +70,12 @@ class GritBuildPanel : public EditorPlugin {
 
 	void _add_row(GridContainer *p_grid, const String &p_label, Control *p_control);
 	bool _run(const String &p_program, const List<String> &p_args);
-	bool _run_export();
+	bool _run_export(bool p_package);
+	bool _run_scons();
+	void _refresh_presets();
+	void _add_path_row(GridContainer *p_grid, const String &p_label, LineEdit *p_edit);
+	void _browse(LineEdit *p_edit);
+	void _on_folder_selected(const String &p_path);
 	void _advance(int p_exit_code);
 	bool _setup_encryption();
 	bool _patch_template(const String &p_runtime);

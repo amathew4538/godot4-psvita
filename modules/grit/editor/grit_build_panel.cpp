@@ -12,6 +12,7 @@
 #include "core/object/callable_mp.h"
 #include "editor/editor_interface.h"
 #include "editor/export/editor_export.h"
+#include "editor/gui/editor_file_dialog.h"
 #include "modules/zip/zip_packer.h"
 #include "modules/zip/zip_reader.h"
 
@@ -22,6 +23,7 @@
 #include "scene/gui/label.h"
 #include "scene/gui/line_edit.h"
 #include "scene/gui/option_button.h"
+#include "scene/gui/popup_menu.h"
 #include "scene/gui/spin_box.h"
 #include "scene/gui/text_edit.h"
 
@@ -37,9 +39,16 @@ GritBuildPanel::GritBuildPanel() {
 	vitasdk_path->set_tooltip_text("Blank: use the VITASDK variable");
 	vitagl_path = memnew(LineEdit);
 	vitagl_path->set_tooltip_text("Patched VitaGL folder");
-	preset_name = memnew(LineEdit);
-	preset_name->set_text("PS Vita");
-	preset_name->set_tooltip_text("Name of a preset in Project > Export");
+	preset_list = memnew(OptionButton);
+	preset_list->set_tooltip_text("Presets from Project > Export");
+	preset_list->get_popup()->connect("about_to_popup", callable_mp(this, &GritBuildPanel::_refresh_presets));
+	EditorExport::get_singleton()->connect("export_presets_updated", callable_mp(this, &GritBuildPanel::_refresh_presets));
+
+	folder_dialog = memnew(EditorFileDialog);
+	folder_dialog->set_file_mode(FileDialog::FILE_MODE_OPEN_DIR);
+	folder_dialog->set_access(FileDialog::ACCESS_FILESYSTEM);
+	folder_dialog->connect("dir_selected", callable_mp(this, &GritBuildPanel::_on_folder_selected));
+	panel->add_child(folder_dialog);
 	output_dir = memnew(LineEdit);
 	output_dir->set_tooltip_text("Folder for the finished game, outside the project");
 
@@ -72,11 +81,11 @@ GritBuildPanel::GritBuildPanel() {
 
 	GridContainer *grid = memnew(GridContainer);
 	grid->set_columns(2);
-	_add_row(grid, "Engine source", source_engine_path);
-	_add_row(grid, "VitaSDK", vitasdk_path);
-	_add_row(grid, "VitaGL", vitagl_path);
-	_add_row(grid, "Export preset", preset_name);
-	_add_row(grid, "Output folder", output_dir);
+	_add_path_row(grid, "Engine source", source_engine_path);
+	_add_path_row(grid, "VitaSDK", vitasdk_path);
+	_add_path_row(grid, "VitaGL", vitagl_path);
+	_add_row(grid, "Export preset", preset_list);
+	_add_path_row(grid, "Output folder", output_dir);
 	_add_row(grid, "Build target", target);
 	_add_row(grid, "Encrypt PCK", encrypt);
 	_add_row(grid, "Build jobs", jobs);
@@ -87,6 +96,41 @@ GritBuildPanel::GritBuildPanel() {
 
 	add_control_to_bottom_panel(panel, "Grit");
 	make_bottom_panel_item_visible(panel);
+	_refresh_presets();
+}
+
+void GritBuildPanel::_refresh_presets() {
+	const String selected = preset_list->get_selected() >= 0 ? preset_list->get_item_text(preset_list->get_selected()) : String();
+	preset_list->clear();
+	for (int i = 0; i < EditorExport::get_singleton()->get_export_preset_count(); i++) {
+		const String name = EditorExport::get_singleton()->get_export_preset(i)->get_name();
+		preset_list->add_item(name);
+		if (name == selected) {
+			preset_list->select(i);
+		}
+	}
+}
+
+void GritBuildPanel::_add_path_row(GridContainer *p_grid, const String &p_label, LineEdit *p_edit) {
+	HBoxContainer *row = memnew(HBoxContainer);
+	p_edit->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	row->add_child(p_edit);
+	Button *browse = memnew(Button);
+	browse->set_text("Browse...");
+	browse->connect("pressed", callable_mp(this, &GritBuildPanel::_browse).bind(p_edit));
+	row->add_child(browse);
+	_add_row(p_grid, p_label, row);
+}
+
+void GritBuildPanel::_browse(LineEdit *p_edit) {
+	browse_target = p_edit;
+	folder_dialog->popup_file_dialog();
+}
+
+void GritBuildPanel::_on_folder_selected(const String &p_path) {
+	if (browse_target) {
+		browse_target->set_text(p_path);
+	}
 }
 
 void GritBuildPanel::_add_row(GridContainer *p_grid, const String &p_label, Control *p_control) {
@@ -103,7 +147,7 @@ void GritBuildPanel::_on_build_pressed() {
 	}
 	build_log->set_text("");
 
-	preset = preset_name->get_text().strip_edges();
+	preset = preset_list->get_selected() >= 0 ? preset_list->get_item_text(preset_list->get_selected()) : String();
 	engine = source_engine_path->get_text().strip_edges();
 	output = output_dir->get_text().strip_edges();
 	const String selected_target = target->get_item_text(target->get_selected());
@@ -124,12 +168,15 @@ void GritBuildPanel::_on_build_pressed() {
 		}
 	}
 	if (export_preset.is_null()) {
-		_append_log("No export preset named \"" + preset + "\".\n");
+		_append_log("Pick an export preset.\n");
 		return;
 	}
 
 	const String platform_name = export_preset->get_platform()->get_name();
 	vita = platform_name == "PS Vita";
+	macos = platform_name == "macOS";
+	debug = selected_target == "template_debug";
+	mac_archs.clear();
 	String scons_platform;
 	if (vita) {
 		scons_platform = "vita";
@@ -179,8 +226,26 @@ void GritBuildPanel::_on_build_pressed() {
 		scons_args.push_back("optimize=size");
 		scons_args.push_back("disable_path_overrides=no");
 		scons_args.push_back("vita_shared=yes");
+		scons_args.push_back("module_godotsteam_enabled=no"); // No Steamworks for Vita.
 		scons_args.push_back(String("vita_gxm3d=") + (gxm3d ? "yes" : "no"));
 		scons_args.push_back("vita_gl_root=" + vitagl_path->get_text().strip_edges());
+	}
+
+	if (macos) {
+		template_zip = ProjectSettings::get_singleton()->globalize_path(export_preset->get(debug ? "custom_template/debug" : "custom_template/release"));
+		if (!template_zip.ends_with(".zip")) {
+			_append_log("Set the preset's custom template for this target to a .zip path, such as " + output.path_join("macos.zip") + "\n");
+			return;
+		}
+		const String arch = export_preset->get("binary_format/architecture");
+		if (arch != "arm64") {
+			mac_archs.push_back("x86_64");
+		}
+		if (arch != "x86_64") {
+			mac_archs.push_back("arm64");
+		}
+		// A stale bundle must not be picked up if this build makes none.
+		DirAccess::remove_absolute(engine.path_join("bin/godot_macos.zip"));
 	}
 
 	if (encrypt->is_pressed()) {
@@ -211,7 +276,7 @@ void GritBuildPanel::_on_build_pressed() {
 	stage = STAGE_EXPORT;
 	build_button->set_disabled(true);
 	cancel_button->set_disabled(false);
-	if (!_run_export()) {
+	if (!_run_export(false)) {
 		_finish_build("Build failed.");
 	}
 }
@@ -229,14 +294,31 @@ bool GritBuildPanel::_run(const String &p_program, const List<String> &p_args) {
 	return true;
 }
 
-bool GritBuildPanel::_run_export() {
+bool GritBuildPanel::_run_scons() {
+	List<String> args;
+	for (const String &arg : scons_args) {
+		args.push_back(arg);
+	}
+	if (macos) {
+		args.push_back("arch=" + mac_archs.front()->get());
+		mac_archs.pop_front();
+		if (mac_archs.is_empty()) {
+			args.push_back("generate_bundle=yes"); // Merges the binaries into a .app zip.
+		}
+	}
+	return _run("scons", args);
+}
+
+bool GritBuildPanel::_run_export(bool p_package) {
 	List<String> args;
 	args.push_back("--headless");
 	args.push_back("--path");
 	args.push_back(ProjectSettings::get_singleton()->get_resource_path());
-	args.push_back(vita ? "--export-release" : "--export-pack");
+	// Vita and macOS exporters write the whole game; the first pass only needs to generate code.
+	const bool full = vita || (macos && p_package);
+	args.push_back(!full ? "--export-pack" : (debug ? "--export-debug" : "--export-release"));
 	args.push_back(preset);
-	args.push_back(output.path_join(vita ? "game.vpk" : "game.pck"));
+	args.push_back(output.path_join(vita ? "game.vpk" : (full ? "game.app" : "game.pck")));
 	_append_log("Exporting the project...\n");
 	return _run(OS::get_singleton()->get_executable_path(), args);
 }
@@ -254,12 +336,30 @@ void GritBuildPanel::_advance(int p_exit_code) {
 		case STAGE_EXPORT: {
 			stage = STAGE_BUILD;
 			_append_log("\nBuilding the export template...\n");
-			if (!_run("scons", scons_args)) {
+			if (!_run_scons()) {
 				_finish_build("Build failed.");
 			}
 		} break;
 
 		case STAGE_BUILD: {
+			if (macos) {
+				if (!mac_archs.is_empty()) {
+					if (!_run_scons()) {
+						_finish_build("Build failed.");
+					}
+					return;
+				}
+				if (DirAccess::copy_absolute(engine.path_join("bin/godot_macos.zip"), template_zip) != OK) {
+					_finish_build("Could not copy bin/godot_macos.zip to " + template_zip);
+					return;
+				}
+				DirAccess::remove_absolute(output.path_join("game.pck"));
+				stage = STAGE_PACKAGE;
+				if (!_run_export(true)) {
+					_finish_build("Build failed.");
+				}
+				return;
+			}
 			if (vita) {
 				stage = STAGE_STRIP;
 				List<String> args;
@@ -296,13 +396,13 @@ void GritBuildPanel::_advance(int p_exit_code) {
 				return;
 			}
 			stage = STAGE_PACKAGE;
-			if (!_run_export()) {
+			if (!_run_export(true)) {
 				_finish_build("Build failed.");
 			}
 		} break;
 
 		case STAGE_PACKAGE: {
-			_finish_build("VPK ready in " + output);
+			_finish_build((vita ? "VPK" : "App") + String(" ready in ") + output);
 		} break;
 
 		default:

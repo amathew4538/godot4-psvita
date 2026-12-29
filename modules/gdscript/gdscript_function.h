@@ -409,7 +409,7 @@ private:
 
 	NativeCall native_call = nullptr;
 	Vector<Variant> native_constants;
-	static thread_local int call_depth;
+	static inline thread_local int call_depth = 0; // Inline: no TLS init import on Vita.
 
 	int *_code_ptr = nullptr;
 	const int *_default_arg_ptr = nullptr;
