@@ -663,7 +663,39 @@ extern int wcscmp();
 extern int wcscpy();
 extern int write();
 
+// Needed by Jolt Physics.
+extern int _ZNSi3getEv();
+extern int _ZNSi4readEPci();
+extern int _ZNSi5seekgExSt12_Ios_Seekdir();
+extern int _ZNSi5tellgEv();
+extern int _ZNSo5writeEPKci();
+extern int _ZNSt11this_thread11__sleep_forENSt6chrono8durationIxSt5ratioILx1ELx1EEEENS1_IxS2_ILx1ELx1000000000EEEE();
+extern int _ZNSt9basic_iosIcSt11char_traitsIcEE5clearESt12_Ios_Iostate();
+extern int _ZTVN10__cxxabiv119__pointer_type_infoE();
+extern int _ZTVN10__cxxabiv120__function_type_infoE();
+extern int __paritysi2();
+extern int sem_destroy();
+extern int sem_init();
+extern int sem_post();
+extern int sem_wait();
+extern int truncf();
+
 so_default_dynlib default_dynlib[] = {
+  { "_ZNSi3getEv", (uintptr_t)&_ZNSi3getEv },
+  { "_ZNSi4readEPci", (uintptr_t)&_ZNSi4readEPci },
+  { "_ZNSi5seekgExSt12_Ios_Seekdir", (uintptr_t)&_ZNSi5seekgExSt12_Ios_Seekdir },
+  { "_ZNSi5tellgEv", (uintptr_t)&_ZNSi5tellgEv },
+  { "_ZNSo5writeEPKci", (uintptr_t)&_ZNSo5writeEPKci },
+  { "_ZNSt11this_thread11__sleep_forENSt6chrono8durationIxSt5ratioILx1ELx1EEEENS1_IxS2_ILx1ELx1000000000EEEE", (uintptr_t)&_ZNSt11this_thread11__sleep_forENSt6chrono8durationIxSt5ratioILx1ELx1EEEENS1_IxS2_ILx1ELx1000000000EEEE },
+  { "_ZNSt9basic_iosIcSt11char_traitsIcEE5clearESt12_Ios_Iostate", (uintptr_t)&_ZNSt9basic_iosIcSt11char_traitsIcEE5clearESt12_Ios_Iostate },
+  { "_ZTVN10__cxxabiv119__pointer_type_infoE", (uintptr_t)&_ZTVN10__cxxabiv119__pointer_type_infoE },
+  { "_ZTVN10__cxxabiv120__function_type_infoE", (uintptr_t)&_ZTVN10__cxxabiv120__function_type_infoE },
+  { "__paritysi2", (uintptr_t)&__paritysi2 },
+  { "sem_destroy", (uintptr_t)&sem_destroy },
+  { "sem_init", (uintptr_t)&sem_init },
+  { "sem_post", (uintptr_t)&sem_post },
+  { "sem_wait", (uintptr_t)&sem_wait },
+  { "truncf", (uintptr_t)&truncf },
   { "vita_gxm_init", (uintptr_t)&vita_gxm_init },
   { "vita_gxm_texture_create", (uintptr_t)&vita_gxm_texture_create },
   { "vita_gxm_texture_free", (uintptr_t)&vita_gxm_texture_free },
@@ -673,6 +705,7 @@ so_default_dynlib default_dynlib[] = {
   { "vita_gxm_triangles3d", (uintptr_t)&vita_gxm_triangles3d },
   { "vita_gxm_mesh_create", (uintptr_t)&vita_gxm_mesh_create },
   { "vita_gxm_mesh_draw", (uintptr_t)&vita_gxm_mesh_draw },
+  { "vita_gxm_color_triangles", (uintptr_t)&vita_gxm_color_triangles },
   { "vita_gxm_mesh_update", (uintptr_t)&vita_gxm_mesh_update },
   { "vita_gxm_mesh_reset", (uintptr_t)&vita_gxm_mesh_reset },
   { "vita_gxm_mesh_arena_used", (uintptr_t)&vita_gxm_mesh_arena_used },

@@ -2847,6 +2847,7 @@ float BaseMaterial3D::get_uv2_triplanar_blend_sharpness() const {
 
 void BaseMaterial3D::set_billboard_mode(BillboardMode p_mode) {
 	billboard_mode = p_mode;
+	_material_set_param("vita_billboard", (int)p_mode); // Read by the Vita renderer.
 	_queue_shader_change();
 	notify_property_list_changed();
 }

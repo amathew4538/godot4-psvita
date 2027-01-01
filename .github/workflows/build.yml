@@ -30,11 +30,6 @@ jobs:
           restore-keys: |
             scons-macos-${{ runner.os }}-
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
       - name: Install Vulkan SDK
         run: |
           if ! command -v jq >/dev/null 2>&1; then
@@ -46,51 +41,12 @@ jobs:
       - name: Install MoltenVK
         run: brew install molten-vk
 
-      - name: Check out Steamworks SDK
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: amathew4538/steamworks-sdk
-          token: ${{ secrets.STEAMWORKS_SDK }}
-          path: modules/godotsteam/sdk
-
-      - name: Copy Steamworks Libraries
-        run: |
-          cp modules/godotsteam/sdk/redistributable_bin/osx/libsteam_api.dylib sdk/
-
       - name: Build macOS Editor
         run: |
           chmod +x platform/vita/tools/build_macos_editor.sh
-          USE_MONO=yes platform/vita/tools/build_macos_editor.sh
+          platform/vita/tools/build_macos_editor.sh
         env:
           SCONS_CACHE_PATH: ${{ runner.temp }}/scons-cache
-
-      - name: Build Windows GodotSharp
-        run: |
-          MAC_WORK="${VITA_EDITOR_BUILD_DIR:-/tmp/godot-vita-macos-editor}"
-
-          test -f "$MAC_WORK/bin/GodotSharp/Api/Debug/GodotSharp.dll"
-          test -d "$MAC_WORK/bin/GodotSharp/Tools"
-
-          dotnet msbuild "$MAC_WORK/modules/mono/editor/GodotTools/GodotTools.sln" \
-            /restore /t:Build /p:Configuration=Release /p:GodotPlatform=windows
-
-          mkdir -p "$RUNNER_TEMP/windows-godotsharp"
-          cp -R "$MAC_WORK/bin/GodotSharp" \
-            "$RUNNER_TEMP/windows-godotsharp/GodotSharp"
-
-          test -d "$RUNNER_TEMP/windows-godotsharp/GodotSharp/Api"
-          test -d "$RUNNER_TEMP/windows-godotsharp/GodotSharp/Tools"
-
-          cd "$RUNNER_TEMP/windows-godotsharp"
-
-          zip -qr "$GITHUB_WORKSPACE/GodotSharp-Windows.zip" GodotSharp
-
-      - name: Upload Windows GodotSharp
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: godotsharp-windows
-          path: GodotSharp-Windows.zip
-          if-no-files-found: error
 
       - name: Archive macOS editor build outputs
         run: tar -C "$GITHUB_WORKSPACE/../editor-vita-integrado-macos" -cf "$GITHUB_WORKSPACE/macos-editor-build.tar" .
@@ -103,7 +59,6 @@ jobs:
           compression-level: 0
 
   build_windows_editor:
-    needs: build_macos_editor
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -127,23 +82,6 @@ jobs:
           restore-keys: |
             scons-windows-${{ runner.os }}-
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Check out Steamworks SDK
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: amathew4538/steamworks-sdk
-          token: ${{ secrets.STEAMWORKS_SDK }}
-          path: modules/godotsteam/sdk
-
-      - name: Copy Steamworks Libraries
-        run: |
-          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.dll sdk/
-          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.lib sdk/
-
       - name: Install MinGW-w64
         run: |
           sudo apt-get update
@@ -154,29 +92,10 @@ jobs:
           sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
 
-      - name: Download Windows GodotSharp
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: godotsharp-windows
-          path: ${{ runner.temp }}/godotsharp-artifact
-
-      - name: Extract Windows GodotSharp
-        run: |
-          mkdir -p "$RUNNER_TEMP/godotsharp"
-
-          unzip -q \
-            "$RUNNER_TEMP/godotsharp-artifact/GodotSharp-Windows.zip" \
-            -d "$RUNNER_TEMP/godotsharp"
-
-          test -d "$RUNNER_TEMP/godotsharp/GodotSharp/Api"
-          test -d "$RUNNER_TEMP/godotsharp/GodotSharp/Tools"
-
-          echo "GODOTSHARP_DIR=$RUNNER_TEMP/godotsharp/GodotSharp" >> "$GITHUB_ENV"
-
       - name: Build Windows Editor
         run: |
           chmod +x platform/vita/tools/build_windows_editor.sh
-          USE_MONO=yes COMPILE_MONO=no platform/vita/tools/build_windows_editor.sh
+          platform/vita/tools/build_windows_editor.sh
         env:
           SCONS_CACHE_PATH: ${{ runner.temp }}/scons-cache
 
@@ -189,7 +108,6 @@ jobs:
           name: windows-editor-build
           path: windows-editor-build.tar
           compression-level: 0
-
 
   build_release_template:
     runs-on: ubuntu-latest
@@ -214,11 +132,6 @@ jobs:
           python3 -c "import zstandard; print('zstandard installed')"
           python3 -m SCons --version
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
       - name: Cache Vita SCons outputs
         uses: actions/cache@v4
         with:
@@ -226,19 +139,6 @@ jobs:
           key: scons-vita-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             scons-vita-${{ runner.os }}-
-
-      - name: Check out Steamworks SDK
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: amathew4538/steamworks-sdk
-          token: ${{ secrets.STEAMWORKS_SDK }}
-          path: modules/godotsteam/sdk
-
-      - name: Copy Steamworks Libraries
-        run: |
-          cp modules/godotsteam/sdk/redistributable_bin/osx/libsteam_api.dylib sdk/
-          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.dll sdk/
-          cp modules/godotsteam/sdk/redistributable_bin/win64/steam_api64.lib sdk/
 
       - name: Download VitaGL
         run: |

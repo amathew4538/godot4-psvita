@@ -1,6 +1,3 @@
-[submodule "modules/godotsteam"]
-	path = modules/godotsteam
-	url = https://codeberg.org/godotsteam/godotsteam.git
 [submodule "modules/limboai"]
 	path = modules/limboai
 	url = https://github.com/limbonaut/limboai.git

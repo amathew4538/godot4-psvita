@@ -432,6 +432,22 @@ int vita_gxm_triangles3d(void *texture, const float *xyz, const float *uv, unsig
     }
     return 1;
 }
+int vita_gxm_color_triangles(const float *xyz, const uint32_t *colors, unsigned count, const float *mvp) {
+    if (!drawing || !scene3d_enabled || !xyz || !colors || !mvp || !count || count % 3) return 0;
+    vita2d_color_vertex *v = vita2d_pool_memalign(count * sizeof(*v), 8);
+    if (!v) return 0;
+    flush_batch();
+    begin_scene3d();
+    memcpy(_vita2d_ortho_matrix, mvp, sizeof(canvas_matrix));
+    for (unsigned i = 0; i < count; i++) {
+        v[i].x = xyz[i*3]; v[i].y = xyz[i*3+1]; v[i].z = xyz[i*3+2]; v[i].color = colors[i];
+    }
+    for (unsigned offset = 0; offset < count; offset += 65532u) {
+        unsigned batch = count - offset < 65532u ? count - offset : 65532u;
+        vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLES, v + offset, batch);
+    }
+    return 1;
+}
 void *vita_gxm_mesh_create(const float *xyz, const float *uv, unsigned count) {
     if (!initialized || !scene3d_enabled || !xyz || !count || count % 3 || mesh_arena_failed) return NULL;
     if (!mesh_arena) {

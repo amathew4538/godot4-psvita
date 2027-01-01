@@ -29,6 +29,10 @@
 /**************************************************************************/
 
 #include "gpu_particles_3d.h"
+
+#ifdef VITA_ENABLED
+#include "scene/3d/cpu_particles_3d.h"
+#endif
 #include "gpu_particles_3d.compat.inc"
 
 #include "core/config/engine.h"
@@ -75,6 +79,11 @@ void GPUParticles3D::set_emitting(bool p_emitting) {
 
 	emitting = p_emitting;
 	RS::get_singleton()->particles_set_emitting(particles, p_emitting);
+#ifdef VITA_ENABLED
+	if (vita_particles) {
+		vita_particles->set_emitting(p_emitting);
+	}
+#endif
 }
 
 void GPUParticles3D::set_amount(int p_amount) {
@@ -453,6 +462,11 @@ void GPUParticles3D::restart(bool p_keep_seed) {
 	emission_time = lifetime * (1 - explosiveness_ratio);
 	active_time = lifetime * (2 - explosiveness_ratio);
 	set_process_internal(true);
+#ifdef VITA_ENABLED
+	if (vita_particles) {
+		vita_particles->restart();
+	}
+#endif
 }
 
 AABB GPUParticles3D::capture_aabb() const {
@@ -531,6 +545,18 @@ NodePath GPUParticles3D::get_sub_emitter() const {
 
 void GPUParticles3D::_notification(int p_what) {
 	switch (p_what) {
+#ifdef VITA_ENABLED
+		// The Vita can't simulate particles on the GPU, so a CPU copy draws them.
+		case NOTIFICATION_READY: {
+			if (!vita_particles) {
+				vita_particles = memnew(CPUParticles3D);
+				add_child(vita_particles, false, INTERNAL_MODE_BACK);
+				vita_particles->convert_from_particles(this);
+				vita_particles->set_material_override(get_material_override());
+			}
+		} break;
+#endif
+
 		// Use internal process when emitting and one_shot is on so that when
 		// the shot ends the editor can properly update.
 		case NOTIFICATION_INTERNAL_PROCESS: {

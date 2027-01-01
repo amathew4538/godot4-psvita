@@ -18,6 +18,8 @@ unsigned vita_gxm_last_gpu_wait_us(void);
 void vita_gxm_set_vsync(int enabled);
 void vita_gxm_depth_write(int enabled);
 int vita_gxm_vertex_lighting_available(void);
+/* Untextured, alpha blended triangles with one color per vertex (fog, sky). */
+int vita_gxm_color_triangles(const float *xyz, const uint32_t *colors, unsigned count, const float *mvp);
 void *vita_gxm_light_mesh_create(const float *xyz, unsigned count);
 void vita_gxm_light_mesh_set_colors(void *mesh, const uint32_t *colors);
 int vita_gxm_light_mesh_draw(void *mesh, const float *mvp);

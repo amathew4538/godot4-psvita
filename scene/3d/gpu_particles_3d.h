@@ -35,6 +35,8 @@
 
 class Mesh;
 
+class CPUParticles3D;
+
 class GPUParticles3D : public GeometryInstance3D {
 private:
 	GDCLASS(GPUParticles3D, GeometryInstance3D);
@@ -60,6 +62,9 @@ public:
 	};
 
 private:
+#ifdef VITA_ENABLED
+	CPUParticles3D *vita_particles = nullptr;
+#endif
 	RID particles;
 
 	bool emitting = false;

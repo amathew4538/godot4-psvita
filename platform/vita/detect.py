@@ -83,7 +83,6 @@ def get_flags():
         "module_multiplayer_enabled": True,
         # Thirdparty modules that don't support Vita / pull unavailable POSIX
         # headers. Disabled for the initial bring-up.
-        "module_jolt_physics_enabled": False,  # Jolt: "#error Unknown platform"
         "module_csg_enabled": False,  # manifold svd.h fails to build
         "module_upnp_enabled": False,  # miniupnpc needs net/if.h, sys/un.h
         "module_mbedtls_enabled": False,  # no mbedtls_ms_time on Vita newlib

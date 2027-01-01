@@ -19,6 +19,18 @@
 #include "servers/physics_3d/direct_states/physics_direct_space_state_3d.h"
 
 class GXMMeshStorage : public RendererDummy::MeshStorage {
+public:
+    struct Multi {
+        RID mesh;
+        Vector<Transform3D> transforms;
+        Vector<Color> colors;
+        bool use_colors = false;
+        int visible = -1;
+        uint64_t version = 1;
+        Dependency dependency;
+    };
+private:
+    HashMap<RID, Multi *> multis;
     struct Skeleton {
         Vector<Transform3D> bones;
         Dependency dependency;
@@ -301,6 +313,98 @@ public:
         invalidate_mesh(rid);
         RendererDummy::MeshStorage::mesh_add_surface(rid, surface);
     }
+    // The dummy storage discards MultiMesh data, so keep what drawing needs.
+    Multi *get_multi(RID rid) const {
+        Multi *const *m = multis.getptr(rid);
+        return m ? *m : nullptr;
+    }
+    void changed(Multi *m) {
+        m->version++;
+        m->dependency.changed_notify(Dependency::DEPENDENCY_CHANGED_AABB);
+    }
+    void _multimesh_free(RID rid) override {
+        Multi *m = get_multi(rid);
+        if (m) {
+            m->dependency.deleted_notify(rid);
+            multis.erase(rid);
+            memdelete(m);
+        }
+        RendererDummy::MeshStorage::_multimesh_free(rid);
+    }
+    void _multimesh_allocate_data(RID rid, int count, RSE::MultimeshTransformFormat format, bool use_colors, bool, bool) override {
+        if (!multis.has(rid)) multis[rid] = memnew(Multi);
+        Multi *m = multis[rid];
+        m->transforms.clear();
+        if (format == RSE::MULTIMESH_TRANSFORM_3D) m->transforms.resize(count);
+        m->visible = -1;
+        m->use_colors = use_colors;
+        m->colors.clear();
+        changed(m);
+    }
+    int _multimesh_get_instance_count(RID rid) const override {
+        Multi *m = get_multi(rid);
+        return m ? m->transforms.size() : 0;
+    }
+    void _multimesh_set_mesh(RID rid, RID mesh) override {
+        if (!multis.has(rid)) multis[rid] = memnew(Multi);
+        multis[rid]->mesh = mesh;
+        changed(multis[rid]);
+    }
+    RID _multimesh_get_mesh(RID rid) const override {
+        Multi *m = get_multi(rid);
+        return m ? m->mesh : RID();
+    }
+    void _multimesh_instance_set_transform(RID rid, int index, const Transform3D &t) override {
+        Multi *m = get_multi(rid);
+        if (!m || index < 0 || index >= m->transforms.size()) return;
+        m->transforms.write[index] = t;
+        changed(m);
+    }
+    Transform3D _multimesh_instance_get_transform(RID rid, int index) const override {
+        Multi *m = get_multi(rid);
+        return m && index >= 0 && index < m->transforms.size() ? m->transforms[index] : Transform3D();
+    }
+    void _multimesh_set_buffer(RID rid, const Vector<float> &buffer) override {
+        RendererDummy::MeshStorage::_multimesh_set_buffer(rid, buffer);
+        Multi *m = get_multi(rid);
+        if (!m || m->transforms.is_empty()) return;
+        // 3x4 row-major transform first, then optional color and custom data.
+        int stride = buffer.size() / m->transforms.size();
+        if (stride < 12) return;
+        for (int i = 0; i < m->transforms.size(); i++) {
+            const float *f = buffer.ptr() + i * stride;
+            m->transforms.write[i] = Transform3D(Basis(f[0], f[1], f[2], f[4], f[5], f[6], f[8], f[9], f[10]), Vector3(f[3], f[7], f[11]));
+        }
+        if (m->use_colors && stride >= 16) {
+            m->colors.resize(m->transforms.size());
+            for (int i = 0; i < m->transforms.size(); i++) {
+                const float *f = buffer.ptr() + i * stride + 12;
+                m->colors.write[i] = Color(f[0], f[1], f[2], f[3]);
+            }
+        }
+        changed(m);
+    }
+    void _multimesh_set_visible_instances(RID rid, int visible) override {
+        Multi *m = get_multi(rid);
+        if (!m) return;
+        m->visible = visible;
+        changed(m);
+    }
+    int _multimesh_get_visible_instances(RID rid) const override {
+        Multi *m = get_multi(rid);
+        return m ? m->visible : -1;
+    }
+    AABB _multimesh_get_aabb(RID rid) override {
+        Multi *m = get_multi(rid);
+        AABB bounds;
+        if (!m || !owns_mesh(m->mesh)) return bounds;
+        const AABB mesh_bounds = mesh_get_aabb(m->mesh);
+        for (int i = 0; i < m->transforms.size(); i++) {
+            AABB next = m->transforms[i].xform(mesh_bounds);
+            bounds = i == 0 ? next : bounds.merge(next);
+        }
+        return bounds;
+    }
     Array get_decoded(RID rid, int surface) {
         auto *mesh = decoded.getptr(rid);
         if (mesh) {
@@ -346,12 +450,20 @@ public:
         float params[RSE::LIGHT_PARAM_MAX] = {};
         uint32_t cull_mask = 0xFFFFFFFF;
         bool negative = false;
+        bool shadow = false;
         uint64_t version = 0;
     };
     struct LightInstance {
         RID light;
         Transform3D transform;
     };
+    void light_set_shadow(RID rid, bool enabled) override {
+        Light *light = lights.get_or_null(rid);
+        if (light) {
+            light->shadow = enabled;
+            light->version++;
+        }
+    }
 private:
     mutable RID_Owner<Light, true> lights;
     mutable RID_Owner<LightInstance> light_instances;
@@ -461,6 +573,14 @@ public:
         if (textures->owns_decal(rid)) return RSE::INSTANCE_DECAL;
         return RendererDummy::Utilities::get_base_type(rid);
     }
+    void base_update_dependency(RID rid, DependencyTracker *tracker) override {
+        GXMMeshStorage::Multi *multi = meshes->get_multi(rid);
+        if (multi) {
+            tracker->update_dependency(&multi->dependency);
+            return;
+        }
+        RendererDummy::Utilities::base_update_dependency(rid, tracker);
+    }
 };
 
 class GXMMaterialStorage : public RendererDummy::MaterialStorage {
@@ -507,6 +627,12 @@ class GXMScene : public RasterizerSceneDummy {
         AABB bounds, world_bounds;
         uint32_t layers = 1;
         RID skeleton;
+        LocalVector<Instance *> copies;
+        uint64_t copies_version = 0;
+        Transform3D copies_transform;
+        RID copies_material;
+        uint32_t copies_layers = 0;
+        Color tint = Color(1, 1, 1, 1);
         void set_transform(const Transform3D &t, const AABB &aabb, const AABB &transformed) override { transform = t; bounds = aabb; world_bounds = transformed; }
         Transform3D get_transform() override { return transform; }
         AABB get_aabb() override { return bounds; }
@@ -542,12 +668,33 @@ class GXMScene : public RasterizerSceneDummy {
             }
         };
     };
+    struct Grade {
+        int mapper = 0;
+        float exposure = 1.0f, white = 1.0f;
+        float curve(float x) const {
+            x = MAX(x * exposure, 0.0f);
+            if (mapper == RSE::ENV_TONE_MAPPER_LINEAR) return x;
+            if (mapper == RSE::ENV_TONE_MAPPER_REINHARD) return x * (1.0f + x / (white * white)) / (1.0f + x);
+            if (mapper == RSE::ENV_TONE_MAPPER_FILMIC) {
+                auto hable = [](float v) { return (v * (0.15f * v + 0.05f) + 0.004f) / (v * (0.15f * v + 0.5f) + 0.06f) - 0.0667f; };
+                return hable(x * 2.0f) / hable(MAX(white, 1.0f) * 2.0f);
+            }
+            if (mapper == RSE::ENV_TONE_MAPPER_ACES) return x * (2.51f * x + 0.03f) / (x * (2.43f * x + 0.59f) + 0.14f);
+            // AgX look: softer contrast with a long highlight shoulder.
+            const float p = Math::pow(x, 1.2f);
+            return p / (p + 0.35f) * 1.25f;
+        }
+        Color apply(const Color &c) const { return Color(curve(c.r), curve(c.g), curve(c.b), c.a); }
+    };
+    Grade grade;
+
     struct ActiveLight {
         RSE::LightType type;
         Vector3 position, direction;
         Color color;
         float range, attenuation, spot_cos;
         uint32_t cull_mask;
+        bool shadow;
     };
     GXMTextureStorage *textures;
     GXMMeshStorage *meshes;
@@ -612,6 +759,7 @@ class GXMScene : public RasterizerSceneDummy {
         // Shadows: one bit per light slot and vertex, filled progressively by
         // rays from the light against static geometry.
         Vector<uint8_t> shadow;
+        Vector<uint8_t> ao; // 255 = open
         unsigned shadow_next = 0;
         bool shadow_complete = false;
     };
@@ -631,14 +779,18 @@ class GXMScene : public RasterizerSceneDummy {
     }
     // True when static geometry lies between the light and the point.
     bool light_blocked(const ActiveLight &light, const Vector3 &point, const AABB *own_bounds = nullptr) {
-        if (!space_state || light.type == RSE::LIGHT_DIRECTIONAL) return false;
-        Vector3 offset = point - light.position;
+        if (!space_state) return false;
+        const bool sun = light.type == RSE::LIGHT_DIRECTIONAL;
+        if (sun && !light.shadow) return false;
+        // The sun has no position: trace from far back along its direction.
+        const Vector3 origin = sun ? point - light.direction * 100.0f : light.position;
+        Vector3 offset = point - origin;
         float distance = offset.length();
         if (distance < 0.3f) return false;
         Vector3 direction = offset / distance;
         PhysicsServer3DTypes::RayParameters ray;
         // Start outside the lamp's own collider and stop short of the surface.
-        ray.from = light.position + direction * 0.15f;
+        ray.from = origin + direction * 0.15f;
         ray.to = point - direction * 0.06f;
         ray.collide_with_areas = false;
         PhysicsServer3DTypes::RayResult hit;
@@ -652,6 +804,24 @@ class GXMScene : public RasterizerSceneDummy {
         return Object::cast_to<StaticBody3D>(ObjectDB::get_instance(hit.collider_id)) != nullptr;
     }
     HashMap<Instance *, HashMap<int, LitSurface>> lit_cache;
+    float ao_strength = 0.0f, ao_radius = 1.0f;
+
+    uint8_t ambient_open(const Vector3 &point, const Vector3 &normal) {
+        const Vector3 side = normal.cross(Math::abs(normal.y) < 0.9f ? Vector3(0, 1, 0) : Vector3(1, 0, 0)).normalized();
+        const Vector3 other = normal.cross(side);
+        const Vector3 directions[4] = { normal + side, normal - side, normal + other, normal - other };
+        int hits = 0;
+        for (const Vector3 &direction : directions) {
+            PhysicsServer3DTypes::RayParameters ray;
+            ray.from = point + normal * 0.03f;
+            ray.to = ray.from + direction.normalized() * ao_radius;
+            ray.collide_with_areas = false;
+            PhysicsServer3DTypes::RayResult hit;
+            shadow_rays_left--;
+            if (space_state->intersect_ray(ray, hit) && Object::cast_to<StaticBody3D>(ObjectDB::get_instance(hit.collider_id))) hits++;
+        }
+        return uint8_t(255 - hits * 63);
+    }
     Vector<uint32_t> lit_colors;
     Vector<int> instance_lights;
     Color lit_base;
@@ -686,13 +856,22 @@ class GXMScene : public RasterizerSceneDummy {
     };
     uint64_t instance_light_hash(const Instance *instance) const {
         uint64_t hash = hash_murmur3_one_64(uint64_t(instance->mesh.get_id()));
+        for (int axis = 1; axis < 3; axis++) {
+            const Vector3 v = instance->transform.basis.get_column(axis);
+            hash = hash_murmur3_one_64(uint64_t(int64_t(v.x * 32) + 32768) | uint64_t(int64_t(v.y * 32) + 32768) << 16 | uint64_t(int64_t(v.z * 32) + 32768) << 32, hash);
+        }
+        hash = hash_murmur3_one_64(uint64_t(grade.mapper) | uint64_t(grade.exposure * 256) << 8 | uint64_t(grade.white * 64) << 32, hash);
+        hash = hash_murmur3_one_64(uint64_t(ao_strength * 255) | uint64_t(ao_radius * 100) << 16, hash);
         const Vector3 &o = instance->transform.origin;
         hash = hash_murmur3_one_64(uint64_t(int64_t(o.x * 100)) ^ (uint64_t(int64_t(o.y * 100)) << 21) ^ (uint64_t(int64_t(o.z * 100)) << 42), hash);
         hash = hash_murmur3_one_64(uint64_t(lit_base.r * 255) | uint64_t(lit_base.g * 255) << 8 | uint64_t(lit_base.b * 255) << 16 | uint64_t(lit_gain * 64) << 24, hash);
         for (int index : instance_lights) {
             const ActiveLight &light = active_lights[index];
             hash = hash_murmur3_one_64(uint64_t(int64_t(light.position.x * 20)) ^ (uint64_t(int64_t(light.position.y * 20)) << 21) ^ (uint64_t(int64_t(light.position.z * 20)) << 42), hash);
-            hash = hash_murmur3_one_64(uint64_t(light.range * 8) | uint64_t(light.type) << 32, hash);
+            hash = hash_murmur3_one_64(uint64_t(light.range * 8) | uint64_t(light.type) << 32 | uint64_t(light.shadow) << 40, hash);
+            // Rotating or recoloring a light (a day cycle, a mood switch) must relight.
+            hash = hash_murmur3_one_64(uint64_t(light.color.to_rgba32()) ^ (uint64_t(int64_t(light.color.get_luminance() * 256)) << 32), hash);
+            hash = hash_murmur3_one_64(uint64_t(int64_t(light.direction.x * 100) + 128) | uint64_t(int64_t(light.direction.y * 100) + 128) << 16 | uint64_t(int64_t(light.direction.z * 100) + 128) << 32, hash);
         }
         return hash;
     }
@@ -713,19 +892,25 @@ class GXMScene : public RasterizerSceneDummy {
             // New light set: shadows start over (lit until traced).
             lit.shadow.resize(count);
             memset(lit.shadow.ptrw(), 0, count);
+            lit.ao.resize(count);
+            memset(lit.ao.ptrw(), 255, count);
             lit.shadow_next = 0;
             lit.shadow_complete = !space_state;
         } else {
             // Trace the next vertices; recolor only once the surface is done.
             const Vector3 *trace_positions = geometry->positions.ptr();
             uint8_t *bits = lit.shadow.ptrw();
+            uint8_t *open_bits = lit.ao.ptrw();
             while (lit.shadow_next < count && shadow_rays_left > 0) {
                 unsigned i = lit.shadow_next++;
                 Vector3 world = xform.xform(trace_positions[i]);
                 for (int slot = 0; slot < instance_lights.size() && slot < 8; slot++) {
                     const ActiveLight &light = active_lights[instance_lights[slot]];
-                    if (light.type == RSE::LIGHT_DIRECTIONAL || world.distance_to(light.position) >= light.range) continue;
+                    if (light.type != RSE::LIGHT_DIRECTIONAL && world.distance_to(light.position) >= light.range) continue;
                     if (light_blocked(light, world)) bits[i] |= uint8_t(1 << slot);
+                }
+                if (ao_strength > 0.0f && !geometry->normals.is_empty()) {
+                    open_bits[i] = ambient_open(world, xform.basis.xform(geometry->normals[i]).normalized());
                 }
             }
             build_us += OS::get_singleton()->get_ticks_usec() - started;
@@ -758,7 +943,8 @@ class GXMScene : public RasterizerSceneDummy {
         for (unsigned i = 0; i < count; i++) {
             Vector3 world = xform.xform(positions[i]);
             Vector3 normal = normals ? xform.basis.xform(normals[i]).normalized() : Vector3();
-            Color sum = lit_base;
+            const float occlusion = 1.0f - ao_strength * (1.0f - lit.ao[i] / 255.0f);
+            Color sum = lit_base * occlusion;
             for (int slot = 0; slot < instance_lights.size(); slot++) {
                 if (slot < 8 && (shadow_bits[i] & (1 << slot))) continue;
                 const ActiveLight &light = active_lights[instance_lights[slot]];
@@ -782,6 +968,7 @@ class GXMScene : public RasterizerSceneDummy {
                 float facing = normals ? MAX(normal.dot(direction), 0.0f) * 0.85f + 0.15f : 1.0f;
                 sum += light.color * (falloff * facing);
             }
+            sum = grade.apply(sum * (0.7f + 0.3f * occlusion));
             // Stored as light / 2 for the 2x multiply blend.
             float r = CLAMP(sum.r * lit_gain * 0.5f, 0.0f, 1.0f);
             float g = CLAMP(sum.g * lit_gain * 0.5f, 0.0f, 1.0f);
@@ -807,11 +994,14 @@ class GXMScene : public RasterizerSceneDummy {
         Color albedo = Color(1, 1, 1, 1);
         Variant texture;
         bool sparkle = false;
+        int billboard = 0; // BaseMaterial3D::BillboardMode
         Color sparkle_color;
         float sparkle_size = 0.2f;
         float pulse_speed = 3.0f;
         bool emissive = false;
         Color glow;
+        Color emission; // Full strength, for the additive pass on lit surfaces.
+        float reflectivity = 0.0f;
     };
     HashMap<RID, MaterialInfo> material_cache;
     const MaterialInfo &material_info(RID material) {
@@ -827,6 +1017,9 @@ class GXMScene : public RasterizerSceneDummy {
         Variant albedo = material_param(material, albedo_names);
         if (albedo.get_type() == Variant::COLOR) value.albedo = albedo;
         value.texture = material_param(material, texture_names);
+        static const StringName billboard_name("vita_billboard");
+        Variant billboard = materials->material_get_param(material, billboard_name);
+        if (billboard.get_type() == Variant::INT) value.billboard = billboard;
         Variant sparkle = materials->material_get_param(material, sparkle_name);
         if (sparkle.get_type() == Variant::COLOR) {
             value.sparkle = true;
@@ -836,6 +1029,11 @@ class GXMScene : public RasterizerSceneDummy {
             if (size.get_type() == Variant::FLOAT) value.sparkle_size = size;
             if (speed.get_type() == Variant::FLOAT) value.pulse_speed = speed;
         }
+        const Variant metallic = materials->material_get_param(material, StringName("metallic"));
+        const Variant roughness = materials->material_get_param(material, StringName("roughness"));
+        if (metallic.get_type() == Variant::FLOAT) {
+            value.reflectivity = float(metallic) * (1.0f - 0.8f * (roughness.get_type() == Variant::FLOAT ? float(roughness) : 1.0f));
+        }
         Variant emission = materials->material_get_param(material, emission_name);
         if (emission.get_type() == Variant::COLOR) {
             float energy = 1.0f;
@@ -843,6 +1041,7 @@ class GXMScene : public RasterizerSceneDummy {
             if (emission_energy.get_type() == Variant::FLOAT || emission_energy.get_type() == Variant::INT) energy = float(emission_energy);
             value.emissive = true;
             value.glow = Color(emission) * MIN(energy, 4.0f) * 0.35f;
+            value.emission = (Color(emission) * MIN(energy, 4.0f)).clamp();
         }
         if (material_cache.size() > 4096) material_cache.clear();
         return material_cache.insert(material, value)->value;
@@ -906,7 +1105,7 @@ class GXMScene : public RasterizerSceneDummy {
             }
             total += light.color * falloff;
         }
-        total = total * gain;
+        total = grade.apply(total * gain);
         return Color(MIN(total.r, 1.0f), MIN(total.g, 1.0f), MIN(total.b, 1.0f), 1.0f);
     }
 public:
@@ -917,11 +1116,236 @@ public:
         return instance;
     }
     void geometry_instance_free(RenderGeometryInstance *instance) override {
+        for (Instance *copy : static_cast<Instance *>(instance)->copies) geometry_instance_free(copy);
         skin_cache.erase(static_cast<Instance *>(instance));
         lit_cache.erase(static_cast<Instance *>(instance));
         object_shadows.erase(static_cast<Instance *>(instance));
         drawn_last.erase(static_cast<Instance *>(instance));
         memdelete(static_cast<Instance *>(instance));
+    }
+    void update_copies(Instance *source, const GXMMeshStorage::Multi *multi) {
+        if (source->copies_version == multi->version && source->copies_transform == source->transform &&
+                source->copies_material == source->material && source->copies_layers == source->layers) return;
+        source->copies_version = multi->version;
+        source->copies_transform = source->transform;
+        source->copies_material = source->material;
+        source->copies_layers = source->layers;
+        const bool valid = meshes->owns_mesh(multi->mesh);
+        const AABB bounds = valid ? meshes->mesh_get_aabb(multi->mesh) : AABB();
+        const int total = multi->transforms.size();
+        const int count = !valid ? 0 : (multi->visible < 0 ? total : MIN(multi->visible, total));
+        // Particles change every frame, so keep the proxies and update them.
+        while (int(source->copies.size()) > count) {
+            geometry_instance_free(source->copies[source->copies.size() - 1]);
+            source->copies.resize(source->copies.size() - 1);
+        }
+        while (int(source->copies.size()) < count) source->copies.push_back(memnew(Instance));
+        for (int i = 0; i < count; i++) {
+            Instance *copy = source->copies[i];
+            copy->mesh = multi->mesh;
+            copy->material = source->material;
+            copy->layers = source->layers;
+            copy->transform = source->transform * multi->transforms[i];
+            copy->bounds = bounds;
+            copy->world_bounds = copy->transform.xform(bounds);
+            copy->tint = i < multi->colors.size() ? multi->colors[i] : Color(1, 1, 1, 1);
+        }
+    }
+    LocalVector<Instance *> drawables;
+
+    // Skies: remember each sky's material so its colors or panorama can be drawn.
+    RID_Owner<RID> skies;
+    RID sky_allocate() override { return skies.allocate_rid(); }
+    void sky_initialize(RID rid) override { skies.initialize_rid(rid, RID()); }
+    void sky_set_material(RID rid, RID material) override {
+        RID *sky = skies.get_or_null(rid);
+        if (sky) *sky = material;
+    }
+    bool free(RID rid) override {
+        if (skies.owns(rid)) {
+            skies.free(rid);
+            return true;
+        }
+        return RasterizerSceneDummy::free(rid);
+    }
+
+    LocalVector<uint32_t> vertex_colors;
+
+    struct Fog {
+        bool enabled = false;
+        bool depth = false;
+        Color color;
+        float density = 0, begin = 0, end = 0, curve = 1;
+        float amount(float distance) const {
+            if (!enabled) return 0.0f;
+            if (!depth) return CLAMP(1.0f - Math::exp(-distance * density), 0.0f, 1.0f);
+            const float t = CLAMP((distance - begin) / MAX(end - begin, 0.001f), 0.0f, 1.0f);
+            return CLAMP(Math::pow(t * t * (3.0f - 2.0f * t), curve) * density, 0.0f, 1.0f);
+        }
+    };
+
+    Color sky_param(RID material, const char *name, const Color &fallback) const {
+        Variant value = materials->material_get_param(material, StringName(name));
+        return value.get_type() == Variant::COLOR ? Color(value) : fallback;
+    }
+
+    // A dome centered on the camera, drawn before the level without writing depth.
+    void draw_sky(RID environment, const Transform3D &camera_transform, const Projection &projection, float fit_x, float fit_y, const Fog &fog) {
+        const RID *sky = skies.get_or_null(environment_get_sky(environment));
+        if (!sky || sky->is_null()) return;
+        Projection mvp = projection * Projection(Transform3D(camera_transform.basis, Vector3()).affine_inverse());
+        float matrix[16];
+        for (int column = 0; column < 4; column++) {
+            mvp[column][0] *= fit_x;
+            mvp[column][1] *= fit_y;
+            for (int row = 0; row < 4; row++) matrix[column * 4 + row] = mvp[column][row];
+        }
+        const RID material = *sky;
+        const Variant panorama = materials->material_get_param(material, StringName("source_panorama"));
+        void *texture = panorama.get_type() == Variant::RID ? textures->get_gpu(panorama) : nullptr;
+        const float energy = environment_get_bg_energy_multiplier(environment);
+        const float fade = fog.enabled ? environment_get_fog_sky_affect(environment) : 0.0f;
+        const Color top = sky_param(material, "sky_top_color", Color(0.39, 0.45, 0.54));
+        const Color horizon = sky_param(material, "sky_horizon_color", Color(0.65, 0.66, 0.67));
+        const Color ground_horizon = sky_param(material, "ground_horizon_color", horizon);
+        const Color ground = sky_param(material, "ground_bottom_color", Color(0.2, 0.17, 0.13));
+        const int rings = 12, segments = 16;
+        const float radius = 10.0f;
+        vita_gxm_depth_write(0);
+        for (int ring = 0; ring < rings; ring++) {
+            float xyz[segments * 18], uv[segments * 12];
+            uint32_t colors[segments * 6];
+            for (int segment = 0; segment < segments; segment++) {
+                static const int corner[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };
+                for (int k = 0; k < 6; k++) {
+                    const int index = segment * 6 + k;
+                    const float u = float(segment + corner[k][0]) / segments;
+                    const float v = float(ring + corner[k][1]) / rings;
+                    const float theta = v * float(Math::PI), phi = u * float(Math::TAU);
+                    xyz[index * 3] = radius * Math::sin(theta) * Math::sin(phi);
+                    xyz[index * 3 + 1] = radius * Math::cos(theta);
+                    xyz[index * 3 + 2] = -radius * Math::sin(theta) * Math::cos(phi);
+                    uv[index * 2] = u;
+                    uv[index * 2 + 1] = v;
+                    const float height = Math::cos(theta);
+                    // The middle ring is shared by sky and ground; pick by ring.
+                    Color color = ring < rings / 2 ? horizon.lerp(top, Math::sqrt(MAX(height, 0.0f))) :
+                                                     ground_horizon.lerp(ground, Math::sqrt(MAX(-height, 0.0f)));
+                    color = grade.apply(color * energy).lerp(fog.color, fade);
+                    color.a = 1.0f;
+                    colors[index] = gxm_color(color.clamp());
+                }
+            }
+            if (texture) {
+                Color tint = Color(energy, energy, energy).lerp(fog.color, fade);
+                tint.a = 1.0f;
+                vita_gxm_triangles3d(texture, xyz, uv, segments * 6, matrix, gxm_color(tint.clamp()));
+            } else {
+                vita_gxm_color_triangles(xyz, colors, segments * 6, matrix);
+            }
+        }
+        // A sun disk for each directional light, over procedural skies.
+        if (!texture && get_glow_texture()) {
+            vita_gxm_blend_add(1);
+            for (const ActiveLight &light : active_lights) {
+                if (light.type != RSE::LIGHT_DIRECTIONAL) continue;
+                const Vector3 center = -light.direction * radius;
+                const Vector3 right = camera_transform.basis.get_column(0).normalized() * 0.5f;
+                const Vector3 up = camera_transform.basis.get_column(1).normalized() * 0.5f;
+                const Vector3 corners[6] = { center - right - up, center + right - up, center + right + up,
+                    center - right - up, center + right + up, center - right + up };
+                float xyz[18];
+                for (int k = 0; k < 6; k++) {
+                    xyz[k * 3] = corners[k].x;
+                    xyz[k * 3 + 1] = corners[k].y;
+                    xyz[k * 3 + 2] = corners[k].z;
+                }
+                static const float uv[12] = { 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0 };
+                Color color = (light.color * (1.0f - fade)).clamp();
+                color.a = 1.0f;
+                vita_gxm_triangles3d(glow_texture, xyz, uv, 6, matrix, gxm_color(color));
+            }
+            vita_gxm_blend_add(0);
+        }
+        vita_gxm_depth_write(1);
+    }
+
+    // A small copy of the panorama, for reflections.
+    Ref<Image> reflection_image;
+    RID reflection_source;
+    const Image *reflection_panorama = nullptr;
+
+    void update_reflection_panorama(RID sky_material) {
+        reflection_panorama = nullptr;
+        const Variant panorama = materials->material_get_param(sky_material, StringName("source_panorama"));
+        if (panorama.get_type() != Variant::RID) return;
+        const RID texture = panorama;
+        if (texture != reflection_source) {
+            reflection_source = texture;
+            reflection_image = Ref<Image>();
+            Ref<Image> image = textures->texture_2d_get(texture);
+            if (image.is_valid() && !image->is_empty()) {
+                Ref<Image> small = image->duplicate();
+                if (!small->is_compressed() || small->decompress() == OK) {
+                    small->resize(64, 32);
+                    reflection_image = small;
+                }
+            }
+        }
+        reflection_panorama = reflection_image.ptr();
+    }
+
+    // Adds the sky color seen along each vertex's mirror direction.
+    void draw_reflection(const GXMMeshStorage::FlatSurface *geometry, const Transform3D &model, const Vector3 &eye,
+            float strength, const Color &top, const Color &horizon, const Color &ground, const float *matrix) {
+        const unsigned count = geometry->count;
+        if (unsigned(geometry->normals.size()) < count || unsigned(geometry->xyz.size()) < count * 3) return;
+        vertex_colors.resize(count);
+        for (unsigned i = 0; i < count; i++) {
+            const Vector3 position = model.xform(geometry->positions[i]);
+            const Vector3 normal = model.basis.xform(geometry->normals[i]).normalized();
+            const Vector3 view = (position - eye).normalized();
+            const Vector3 mirror = view - normal * (2.0f * normal.dot(view));
+            Color sky = mirror.y >= 0.0f ? horizon.lerp(top, mirror.y) : horizon.lerp(ground, -mirror.y);
+            if (reflection_panorama) {
+                const float u = Math::fposmod(Math::atan2(mirror.x, -mirror.z) / float(Math::TAU), 1.0f);
+                const float v = Math::acos(CLAMP(mirror.y, -1.0f, 1.0f)) / float(Math::PI);
+                sky = reflection_panorama->get_pixel(MIN(int(u * 64), 63), MIN(int(v * 32), 31));
+            }
+            Color color = grade.apply(sky) * strength;
+            color.a = 1.0f;
+            vertex_colors[i] = gxm_color(color.clamp());
+        }
+        vita_gxm_blend_add(1);
+        vita_gxm_color_triangles(geometry->xyz.ptr(), vertex_colors.ptr(), count, matrix);
+        vita_gxm_blend_add(0);
+    }
+
+    // Adds a material's emission on top of the finished lighting.
+    void draw_emission(const GXMMeshStorage::FlatSurface *geometry, Color color, const float *matrix) {
+        const unsigned count = geometry->count;
+        if (unsigned(geometry->xyz.size()) < count * 3) return;
+        color.a = 1.0f;
+        vertex_colors.resize(count);
+        const uint32_t packed = gxm_color(color.clamp());
+        for (unsigned i = 0; i < count; i++) vertex_colors[i] = packed;
+        vita_gxm_blend_add(1);
+        vita_gxm_color_triangles(geometry->xyz.ptr(), vertex_colors.ptr(), count, matrix);
+        vita_gxm_blend_add(0);
+    }
+
+    // Draws the same geometry again in the fog color, more opaque the farther away.
+    bool draw_fog(const float *xyz, unsigned count, const Transform3D &model, const Vector3 &eye, const Fog &fog, const float *matrix) {
+        vertex_colors.resize(count);
+        Color color = fog.color;
+        bool visible = false;
+        for (unsigned i = 0; i < count; i++) {
+            const Vector3 position = model.xform(Vector3(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]));
+            color.a = fog.amount(position.distance_to(eye));
+            visible = visible || color.a > 1.0f / 255.0f;
+            vertex_colors[i] = gxm_color(color);
+        }
+        return visible && vita_gxm_color_triangles(xyz, vertex_colors.ptr(), count, matrix);
     }
     Ref<RenderSceneBuffers> render_buffers_create() override {
         return Ref<RenderSceneBuffers>(memnew(GXMSceneBuffers));
@@ -938,7 +1362,16 @@ public:
             return;
         }
         // Tilt-shift renders the 3D pass offscreen first.
-        uint32_t clear_color = gxm_color(textures->render_target_get_clear_request_color(target->target));
+        Color background = textures->render_target_get_clear_request_color(target->target);
+        // Flat background color only; skies need shaders.
+        if (is_environment(environment) && environment_get_background(environment) == RSE::ENV_BG_COLOR) {
+            background = environment_get_bg_color(environment) * environment_get_bg_energy_multiplier(environment);
+            background.r = MIN(background.r, 1.0f);
+            background.g = MIN(background.g, 1.0f);
+            background.b = MIN(background.b, 1.0f);
+            background.a = 1.0f;
+        }
+        uint32_t clear_color = gxm_color(background);
         if (!bool(ProjectSettings::get_singleton()->get_setting("rendering/vita/tilt_shift", false)) || !vita_gxm_begin_offscreen(clear_color)) {
             vita_gxm_begin(clear_color);
         }
@@ -964,9 +1397,9 @@ public:
         bool lighting = bool(settings->get_setting("rendering/vita/per_object_lighting", true));
         float light_floor = float(settings->get_setting("rendering/vita/light_floor", 0.12f));
         float brightness = CLAMP(float(settings->get_setting("rendering/vita/brightness", 1.0f)), 0.4f, 2.0f);
-        bool distance_darkening = bool(settings->get_setting("rendering/vita/distance_darkening", true));
+        bool distance_darkening = bool(settings->get_setting("rendering/vita/distance_darkening", false));
         bool vertex_lighting = lighting && bool(settings->get_setting("rendering/vita/vertex_lighting", true)) && vita_gxm_vertex_lighting_available();
-        unsigned vertex_budget = 3000, lit_draws = 0;
+        unsigned vertex_budget = unsigned(int(settings->get_setting("rendering/vita/vertex_light_budget", 8000))), lit_draws = 0;
         shadow_rays_left = lighting ? int(settings->get_setting("rendering/vita/shadow_rays", 96)) : 0;
         shadow_rays_cast = 0;
         space_state = nullptr;
@@ -980,6 +1413,47 @@ public:
         if (lighting && is_environment(environment) && environment_get_ambient_source(environment) != RSE::ENV_AMBIENT_SOURCE_DISABLED) {
             ambient = environment_get_ambient_light(environment) * environment_get_ambient_light_energy(environment);
         }
+        Fog fog;
+        bool glow_enabled = false;
+        float glow_intensity = 0;
+        if (is_environment(environment)) {
+            fog.enabled = environment_get_fog_enabled(environment);
+            fog.depth = environment_get_fog_mode(environment) == RSE::ENV_FOG_MODE_DEPTH;
+            fog.color = (environment_get_fog_light_color(environment) * environment_get_fog_light_energy(environment)).clamp();
+            fog.density = environment_get_fog_density(environment);
+            fog.begin = environment_get_fog_depth_begin(environment);
+            fog.end = environment_get_fog_depth_end(environment);
+            fog.curve = environment_get_fog_depth_curve(environment);
+            glow_enabled = environment_get_glow_enabled(environment);
+            glow_intensity = environment_get_glow_intensity(environment);
+        }
+        grade = Grade();
+        ao_strength = 0.0f;
+        Color sky_top(0.39, 0.45, 0.54), sky_horizon(0.65, 0.66, 0.67), sky_ground(0.2, 0.17, 0.13);
+        if (is_environment(environment)) {
+            grade.mapper = environment_get_tone_mapper(environment);
+            grade.exposure = environment_get_exposure(environment);
+            if (environment_get_adjustments_enabled(environment)) grade.exposure *= environment_get_adjustments_brightness(environment);
+            grade.white = MAX(environment_get_white(environment, false, 1.0f), 0.1f);
+            if (environment_get_ssao_enabled(environment)) {
+                ao_strength = CLAMP(environment_get_ssao_intensity(environment) * 0.4f, 0.0f, 1.0f);
+                ao_radius = MAX(environment_get_ssao_radius(environment), 0.1f);
+            }
+            // What shiny surfaces reflect.
+            if (environment_get_background(environment) == RSE::ENV_BG_COLOR) {
+                sky_top = sky_horizon = sky_ground = environment_get_bg_color(environment);
+            } else if (environment_get_background(environment) == RSE::ENV_BG_SKY) {
+                const RID *sky = skies.get_or_null(environment_get_sky(environment));
+                if (sky && sky->is_valid()) {
+                    update_reflection_panorama(*sky);
+                    sky_top = sky_param(*sky, "sky_top_color", sky_top);
+                    sky_horizon = sky_param(*sky, "sky_horizon_color", sky_horizon);
+                    sky_ground = sky_param(*sky, "ground_bottom_color", sky_ground);
+                }
+            }
+        }
+        reflection_panorama = nullptr;
+        unsigned fog_budget = unsigned(int(settings->get_setting("rendering/vita/fog_vertex_budget", 30000)));
         active_lights.clear();
         if (lighting) {
             for (uint32_t i = 0; i < light_list.size(); i++) {
@@ -997,6 +1471,7 @@ public:
                 active.attenuation = light->params[RSE::LIGHT_PARAM_ATTENUATION];
                 active.spot_cos = Math::cos(Math::deg_to_rad(CLAMP(light->params[RSE::LIGHT_PARAM_SPOT_ANGLE], 1.0f, 89.0f)));
                 active.cull_mask = light->cull_mask;
+                active.shadow = light->shadow;
                 active_lights.push_back(active);
             }
         }
@@ -1007,9 +1482,19 @@ public:
         // Sort every visible set so room shells and large nearby surfaces are
         // always submitted before small props consume the adaptive budget.
         draw_candidates.clear();
-        draw_candidates.reserve(instances.size());
+        drawables.clear();
         for (uint32_t i = 0; i < instances.size(); i++) {
-            auto *instance = static_cast<Instance *>(instances[i]);
+            Instance *source = static_cast<Instance *>(instances[i]);
+            const GXMMeshStorage::Multi *multi = meshes->get_multi(source->mesh);
+            if (!multi) {
+                drawables.push_back(source);
+                continue;
+            }
+            update_copies(source, multi);
+            for (Instance *copy : source->copies) drawables.push_back(copy);
+        }
+        draw_candidates.reserve(drawables.size());
+        for (Instance *instance : drawables) {
             if (!meshes->owns_mesh(instance->mesh) || !(instance->layers & camera->visible_layers)) continue;
             // Godot's visibility pass performs frustum culling, but this
             // backend has no mesh LOD. Cull distant detail before decoding or
@@ -1045,6 +1530,9 @@ public:
         drawn_now.clear();
         unsigned structural_drawn = 0, skinned_drawn = 0;
         uint64_t skinned_us = 0;
+        if (is_environment(environment) && environment_get_background(environment) == RSE::ENV_BG_SKY) {
+            draw_sky(environment, camera->main_transform, camera->main_projection, fit_x, fit_y, fog);
+        }
         for (uint32_t i = 0; i < draw_candidates.size(); i++) {
             auto *instance = draw_candidates[i].instance;
             const GXMMeshStorage::MeshInfo &info = meshes->get_info(instance->mesh);
@@ -1057,14 +1545,16 @@ public:
             if (attempted + info.triangle_count > (structural ? configured_budget : budget)) continue;
             drawn_now.insert(instance);
             if (structural) structural_drawn++;
-            Projection mvp = camera->main_projection * Projection(camera->main_transform.affine_inverse() * instance->transform);
-            for (int column = 0; column < 4; column++) {
-                mvp[column][0] *= fit_x;
-                mvp[column][1] *= fit_y;
-            }
             float matrix[16];
-            for (int column = 0; column < 4; column++)
-                for (int row = 0; row < 4; row++) matrix[column * 4 + row] = mvp[column][row];
+            auto set_matrix = [&](const Transform3D &model) {
+                Projection mvp = camera->main_projection * Projection(camera->main_transform.affine_inverse() * model);
+                for (int column = 0; column < 4; column++) {
+                    mvp[column][0] *= fit_x;
+                    mvp[column][1] *= fit_y;
+                }
+                for (int column = 0; column < 4; column++)
+                    for (int row = 0; row < 4; row++) matrix[column * 4 + row] = mvp[column][row];
+            };
             float instance_fade = camera_fade(instance, camera->main_transform.origin, distance_darkening);
             Color light_color = lighting ? instance_light(instance, ambient, light_floor, camera->main_transform.origin, brightness, distance_darkening) :
                     Color(MIN(brightness, 1.0f), MIN(brightness, 1.0f), MIN(brightness, 1.0f), 1.0f);
@@ -1076,6 +1566,18 @@ public:
                 RID material = instance->material.is_valid() ? instance->material :
                         (s < instance->materials.size() && instance->materials[s].is_valid() ? instance->materials[s] : surface.material);
                 const MaterialInfo &material_props = material_info(material);
+                Transform3D model = instance->transform;
+                if (material_props.billboard >= 1 && material_props.billboard <= 3) {
+                    const Vector3 scale = model.basis.get_scale_abs();
+                    Basis facing = camera->main_transform.basis.orthonormalized();
+                    if (material_props.billboard == 2) { // Y-billboard stays upright.
+                        const Vector3 up(0, 1, 0);
+                        const Vector3 right = up.cross(facing.get_column(2)).normalized();
+                        facing = Basis(right, up, right.cross(up));
+                    }
+                    model.basis = facing.scaled_local(scale);
+                }
+                set_matrix(model);
                 if (material_props.sparkle) {
                     // item_spark.gdshader: pulsing round billboard instead of the
                     // white quad its mesh would otherwise draw.
@@ -1088,7 +1590,7 @@ public:
                     glows.push_back(glow);
                     continue;
                 }
-                Color color = material_props.albedo;
+                Color color = material_props.albedo * instance->tint;
                 const Variant &tex = material_props.texture;
                 // First use of a texture uploads it to CDRAM inside get_gpu();
                 // count that like a geometry build, not as steady submission.
@@ -1100,7 +1602,7 @@ public:
                 // from a second, multiplicative pass; the first pass then only
                 // carries the distance fade. Far, skinned or transparent
                 // surfaces keep the cheaper per-object tint.
-                bool vertex_lit = vertex_lighting && !bones && color.a > 0.99f &&
+                bool vertex_lit = vertex_lighting && !bones && !material_props.billboard && color.a > 0.99f &&
                         !(tex.get_type() == Variant::RID && textures->texture_has_alpha(tex));
                 const GXMMeshStorage::FlatSurface *flat = nullptr;
                 if (!bones) {
@@ -1128,7 +1630,7 @@ public:
                 // Approximate StandardMaterial emission without a custom GPU
                 // shader. This preserves illuminated signs, keys and weapon
                 // flashes at the cost of one material lookup per surface.
-                if (material_props.emissive) {
+                if (material_props.emissive && !lit_ready) {
                     const Color &glow = material_props.glow;
                     color.r = MIN(1.0f, color.r + glow.r);
                     color.g = MIN(1.0f, color.g + glow.g);
@@ -1144,6 +1646,25 @@ public:
                 }
                 // Transparent surfaces wait for the sorted pass.
                 bool transparent = color.a < 0.99f || (tex.get_type() == Variant::RID && textures->texture_has_alpha(tex));
+                const float fog_amount = fog.amount(instance->world_bounds.get_center().distance_to(eye));
+                // Per-vertex fog needs opaque geometry: it would fill in cutouts.
+                const bool fog_overlay = fog.enabled && !transparent && !bones && flat && flat->gpu &&
+                        flat->count <= fog_budget && unsigned(flat->xyz.size()) >= flat->count * 3;
+                if (!fog_overlay && fog_amount > 0.0f) {
+                    const float alpha = color.a;
+                    color = color.lerp(fog.color, fog_amount);
+                    color.a = alpha;
+                }
+                if (glow_enabled && material_props.emissive) {
+                    Glow halo;
+                    const Vector3 center = instance->world_bounds.get_center();
+                    const float front = MIN(instance->world_bounds.size.length() * 0.5f, center.distance_to(eye) * 0.5f);
+                    halo.position = center + (eye - center).normalized() * front;
+                    halo.half_size = CLAMP(instance->world_bounds.size.length() * 0.75f, 0.25f, 3.0f);
+                    halo.color = material_props.glow;
+                    halo.color.a = CLAMP(0.2f + glow_intensity * 0.6f, 0.0f, 0.9f) * (1.0f - fog_amount);
+                    glows.push_back(halo);
+                }
                 if (transparent && !bones && flat && flat->gpu) {
                     TransparentDraw deferred;
                     deferred.mesh = flat->gpu;
@@ -1161,6 +1682,14 @@ public:
                         if (vita_gxm_mesh_draw(flat->gpu, gpu, matrix, gxm_color(color))) triangles += flat->count / 3;
                         attempted += flat->count / 3;
                         if (lit_ready && vita_gxm_light_mesh_draw(lit->gpu, matrix)) lit_draws++;
+                        if (lit_ready && material_props.emissive) {
+                            draw_emission(flat, grade.apply(material_props.emission).lerp(Color(0, 0, 0), fog.amount(instance->world_bounds.get_center().distance_to(eye))), matrix);
+                        }
+                        if (material_props.reflectivity > 0.05f && !transparent) {
+                            const GXMMeshStorage::FlatSurface *shiny = meshes->get_flat_geometry(instance->mesh, s);
+                            if (shiny) draw_reflection(shiny, model, eye, material_props.reflectivity, sky_top, sky_horizon, sky_ground, matrix);
+                        }
+                        if (fog_overlay && draw_fog(flat->xyz.ptr(), flat->count, model, eye, fog, matrix)) fog_budget -= flat->count;
                         continue;
                     }
                     if (flat) {
